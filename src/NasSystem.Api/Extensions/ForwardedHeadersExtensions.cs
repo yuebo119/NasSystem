@@ -56,8 +56,10 @@ public static class ForwardedHeadersExtensions
             ForwardLimit = 1,
             // 清空默认的本地回环白名单：默认只信任回环，反代场景对端是
             // 容器 IP 不在其中，不显式配置就等于永远不生效
+            // KnownIPNetworks：ASP.NET Core 11 GA 弃用 KnownNetworks（ASPDEPR005），
+            // 元素类型改为 System.Net.IPNetwork（BCL 标准类型）
             KnownProxies = { },
-            KnownNetworks = { }
+            KnownIPNetworks = { }
         };
 
         foreach (var proxy in proxies)
@@ -79,7 +81,7 @@ public static class ForwardedHeadersExtensions
                 && System.Net.IPAddress.TryParse(parts[0], out var prefix)
                 && int.TryParse(parts[1], out var prefixLength))
             {
-                options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(prefix, prefixLength));
+                options.KnownIPNetworks.Add(new System.Net.IPNetwork(prefix, prefixLength));
             }
             else
             {
@@ -87,7 +89,7 @@ public static class ForwardedHeadersExtensions
             }
         }
 
-        if (options.KnownProxies.Count == 0 && options.KnownNetworks.Count == 0)
+        if (options.KnownProxies.Count == 0 && options.KnownIPNetworks.Count == 0)
         {
             app.Logger.LogWarning(
                 "ForwardedHeaders 配置了可信代理但无一解析成功，跳过中间件（继续用直连对端作客户端键）");
@@ -97,7 +99,7 @@ public static class ForwardedHeadersExtensions
         app.UseForwardedHeaders(options);
         app.Logger.LogInformation(
             "转发头解析已启用：可信代理 {Proxies} 个 / 可信网段 {Networks} 个（反代后按真实客户端 IP 计锁定与限流）",
-            options.KnownProxies.Count, options.KnownNetworks.Count);
+            options.KnownProxies.Count, options.KnownIPNetworks.Count);
         return app;
     }
 }

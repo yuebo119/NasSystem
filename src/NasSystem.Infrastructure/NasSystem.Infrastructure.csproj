@@ -51,7 +51,8 @@
     <PackageReference Include="HiraokaHyperTools.sqlite-vec" />
 
     <!-- CLIP 图文编码（ROADMAP Phase 2 语义搜图）：ElBruno 纯托管
-         ONNX Runtime 推理 + ImageSharp 预处理（模型四件套运行时下载，
+         ONNX Runtime 推理 + SkiaSharp 预处理（1.6.9 起上游换用 SkiaSharp，
+         ImageSharp 已退出依赖树；模型四件套运行时下载，
          见 Semantic/ClipModelDownloader） -->
     <PackageReference Include="ElBruno.LocalEmbeddings.ImageEmbeddings" />
 
