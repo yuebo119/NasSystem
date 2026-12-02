@@ -6,6 +6,7 @@
 namespace NasSystem.Application.Users;
 
 using NasSystem.Application.Users.Dtos;
+using NasSystem.Domain.Enums;
 using NasSystem.Shared;
 
 /// <summary>
@@ -39,6 +40,8 @@ public interface IUserService
     /// </summary>
     Task<Result<UserDto>> CreateAsync(
         CreateUserDto request,
+        Guid actorUserId,
+        UserRole actorRole,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -47,6 +50,8 @@ public interface IUserService
     Task<Result<UserDto>> UpdateAsync(
         Guid userId,
         UpdateUserDto request,
+        Guid actorUserId,
+        UserRole actorRole,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -71,6 +76,8 @@ public interface IUserService
     Task<Result> ResetPasswordAsync(
         Guid userId,
         string newPassword,
+        Guid actorUserId,
+        UserRole actorRole,
         CancellationToken cancellationToken = default);
 
     /// <summary>

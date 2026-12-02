@@ -200,7 +200,7 @@ public static class WebDavEndpoints
         if (user.LastLoginAt is null || dateTime.UtcNow - user.LastLoginAt.Value > TimeSpan.FromHours(1))
         {
             user.RecordLogin();
-            userRepository.UpdateAsync(user, cancellationToken);
+            await userRepository.UpdateAsync(user, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
@@ -537,7 +537,7 @@ public static class WebDavEndpoints
             return Results.StatusCode(StatusCodes.Status412PreconditionFailed);
         }
 
-        var result = await ApplyMoveOrCopyAsync(sourcePath, destinationPath, userId, transferService, isMove: true, cancellationToken);
+        var result = await ApplyMoveOrCopyAsync(sourcePath, destinationPath, userId, transferService, isMove: true, overwrite, cancellationToken);
         if (result.IsFailure)
         {
             return result.ToHttpResult();
@@ -571,7 +571,7 @@ public static class WebDavEndpoints
             return Results.StatusCode(StatusCodes.Status412PreconditionFailed);
         }
 
-        var result = await ApplyMoveOrCopyAsync(sourcePath, destinationPath, userId, transferService, isMove: false, cancellationToken);
+        var result = await ApplyMoveOrCopyAsync(sourcePath, destinationPath, userId, transferService, isMove: false, overwrite, cancellationToken);
         if (result.IsFailure)
         {
             return result.ToHttpResult();
@@ -592,6 +592,7 @@ public static class WebDavEndpoints
         Guid userId,
         IFileTransferService transferService,
         bool isMove,
+        bool overwrite,
         CancellationToken cancellationToken)
     {
         var sourceParent = ParentOf(sourcePath);
@@ -600,7 +601,7 @@ public static class WebDavEndpoints
         if (string.Equals(sourceParent, destinationParent, StringComparison.Ordinal))
         {
             var renameResult = await transferService.RenameAsync(
-                new RenameItemRequest { Path = sourcePath, NewName = NameOf(destinationPath) },
+                new RenameItemRequest { Path = sourcePath, NewName = NameOf(destinationPath), Overwrite = overwrite },
                 userId,
                 cancellationToken);
             return renameResult.ToResult();
@@ -609,11 +610,15 @@ public static class WebDavEndpoints
         var request = new MoveOrCopyRequest
         {
             SourcePaths = [sourcePath],
-            DestinationPath = destinationParent
+            DestinationPath = destinationParent,
+            DestinationName = NameOf(destinationPath),
+            OverwriteDestination = overwrite
         };
         var result = isMove
             ? await transferService.MoveAsync(request, userId, cancellationToken)
             : await transferService.CopyAsync(request, userId, cancellationToken);
+        if (result.IsSuccess && result.Value.Count == 0)
+            return Result.Failure(new Error("WebDav.Conflict", "目标已存在、源不存在或操作未执行"));
         return result.ToResult();
     }
 

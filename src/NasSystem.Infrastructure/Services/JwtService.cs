@@ -19,6 +19,7 @@ using NasSystem.Domain.Entities;
 /// </summary>
 public sealed class JwtService : IJwtService
 {
+    public const string TokenVersionClaim = "token_version";
     private readonly JwtSettings _settings;
     private readonly SigningCredentials _signingCredentials;
 
@@ -44,6 +45,7 @@ public sealed class JwtService : IJwtService
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Name, user.Username),
             new(ClaimTypes.Role, user.Role.ToString()),
+            new(TokenVersionClaim, user.TokenVersion.ToString()),
         };
 
         // 添加可选声明

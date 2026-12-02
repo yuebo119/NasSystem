@@ -44,6 +44,19 @@ public class DeploymentConfigGuardTests
     }
 
     [Fact]
+    public void DockerCompose_BackendPortMustBindOnlyToLoopback()
+    {
+        var composePath = Path.Combine(
+            AppContext.BaseDirectory, "..", "..", "..", "..", "..", "docker-compose.yml");
+        var compose = File.ReadAllText(composePath);
+
+        compose.Should().Contain("\"127.0.0.1:6050:6050\"",
+            "后端端口只能供本机调试，外部流量必须经过 Nginx");
+        compose.Should().NotContain("\"6050:6050\"",
+            "绑定所有接口会绕过 Nginx 的 HTTPS、请求上限与安全头");
+    }
+
+    [Fact]
     public void SmbEntrypoint_MustNotShipDefaultPassword()
     {
         // F-096：SMB sidecar 曾在 NAS_SMB_PASSWORD 缺省时兜底为 "nasadmin"，

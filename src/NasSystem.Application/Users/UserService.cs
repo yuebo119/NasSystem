@@ -86,7 +86,11 @@ public sealed class UserService(
             totalUsedBytes));
     }
 
-    public async Task<Result<UserDto>> CreateAsync(CreateUserDto dto, CancellationToken cancellationToken = default)
+    public async Task<Result<UserDto>> CreateAsync(
+        CreateUserDto dto,
+        Guid actorUserId,
+        UserRole actorRole,
+        CancellationToken cancellationToken = default)
     {
         // 检查用户名是否已存在
         if (await userRepository.UsernameExistsAsync(dto.Username, cancellationToken))
@@ -100,7 +104,9 @@ public sealed class UserService(
         var (hash, salt) = passwordHasher.HashPassword(dto.Password);
 
         // 解析角色
-        var role = Enum.TryParse<UserRole>(dto.Role, out var parsedRole) ? parsedRole : UserRole.User;
+        var role = Enum.TryParse<UserRole>(dto.Role, ignoreCase: true, out var parsedRole) ? parsedRole : UserRole.User;
+        if (!CanManageSuperAdmin(actorUserId, actorRole) && role == UserRole.SuperAdmin)
+            return Result<UserDto>.Failure(Error.Forbidden("只有超级管理员可以创建超级管理员"));
 
         // 创建用户
         var user = User.Create(
@@ -124,11 +130,24 @@ public sealed class UserService(
         return Result<UserDto>.Success(MapToDto(user));
     }
 
-    public async Task<Result<UserDto>> UpdateAsync(Guid id, UpdateUserDto dto, CancellationToken cancellationToken = default)
+    public async Task<Result<UserDto>> UpdateAsync(
+        Guid id,
+        UpdateUserDto dto,
+        Guid actorUserId,
+        UserRole actorRole,
+        CancellationToken cancellationToken = default)
     {
         var user = await userRepository.GetByIdAsync(id, cancellationToken);
         if (user is null)
             return Result<UserDto>.Failure(UserErrors.NotFound(id));
+
+        var requestsSuperAdmin = Enum.TryParse<UserRole>(dto.Role, ignoreCase: true, out var requestedRole)
+            && requestedRole == UserRole.SuperAdmin;
+        if (!CanManageSuperAdmin(actorUserId, actorRole)
+            && (user.Role == UserRole.SuperAdmin || requestsSuperAdmin))
+        {
+            return Result<UserDto>.Failure(Error.Forbidden("只有超级管理员可以修改超级管理员或授予超级管理员角色"));
+        }
 
         // 更新显示名称和邮箱
         if (dto.DisplayName != null || dto.Email != null)
@@ -145,7 +164,7 @@ public sealed class UserService(
         }
 
         // 更新角色
-        if (!string.IsNullOrEmpty(dto.Role) && Enum.TryParse<UserRole>(dto.Role, out var role))
+        if (!string.IsNullOrEmpty(dto.Role) && Enum.TryParse<UserRole>(dto.Role, ignoreCase: true, out var role))
             user.UpdateRole(role);
 
         // 更新启用状态
@@ -244,11 +263,15 @@ public sealed class UserService(
     public async Task<Result> ResetPasswordAsync(
         Guid userId,
         string newPassword,
+        Guid actorUserId,
+        UserRole actorRole,
         CancellationToken cancellationToken = default)
     {
         var user = await userRepository.GetByIdAsync(userId, cancellationToken);
         if (user is null)
             return Result.Failure(UserErrors.NotFound(userId));
+        if (user.Role == UserRole.SuperAdmin && !CanManageSuperAdmin(actorUserId, actorRole))
+            return Result.Failure(Error.Forbidden("只有超级管理员可以重置超级管理员密码"));
 
         // 设置新密码
         var (hash, salt) = passwordHasher.HashPassword(newPassword);
@@ -259,6 +282,9 @@ public sealed class UserService(
 
         return Result.Success();
     }
+
+    private static bool CanManageSuperAdmin(Guid actorUserId, UserRole actorRole) =>
+        actorUserId != Guid.Empty && actorRole == UserRole.SuperAdmin;
 
     /// <summary>
     /// ITM-N7：保存更改的唯一约束兜底。并发写入撞唯一索引时返回调用方提供的冲突错误

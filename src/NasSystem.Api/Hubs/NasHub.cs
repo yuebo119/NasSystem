@@ -5,25 +5,67 @@
 
 namespace NasSystem.Api.Hubs;
 
+using System.Security.Claims;
 using Microsoft.AspNetCore.SignalR;
 using NasSystem.Application.Notifications;
+using NasSystem.Domain.Repositories;
+using NasSystem.Infrastructure.Services;
 
 /// <summary>
 /// NAS 系统实时通信 Hub
 /// </summary>
 public sealed class NasHub : Hub
 {
+    private static readonly TimeSpan SessionValidationInterval = TimeSpan.FromSeconds(5);
     private readonly ILogger<NasHub> _logger;
+    private readonly IUserRepository _users;
 
-    public NasHub(ILogger<NasHub> logger)
+    public NasHub(ILogger<NasHub> logger, IUserRepository users)
     {
         _logger = logger;
+        _users = users;
     }
 
     public override async Task OnConnectedAsync()
     {
         _logger.LogInformation("客户端连接: {ConnectionId}", Context.ConnectionId);
         await base.OnConnectedAsync();
+
+        var idClaim = Context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        var versionClaim = Context.User?.FindFirst(JwtService.TokenVersionClaim)?.Value;
+        if (!Guid.TryParse(idClaim, out var userId) || !int.TryParse(versionClaim, out var tokenVersion))
+        {
+            Context.Abort();
+            return;
+        }
+        _ = ValidateSessionLoopAsync(userId, tokenVersion);
+    }
+
+    private async Task ValidateSessionLoopAsync(Guid userId, int tokenVersion)
+    {
+        while (!Context.ConnectionAborted.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(SessionValidationInterval, Context.ConnectionAborted);
+                var user = await _users.GetByIdAsync(userId, Context.ConnectionAborted);
+                if (user is null || !user.IsEnabled || user.TokenVersion != tokenVersion)
+                {
+                    _logger.LogInformation("会话已撤销，断开 SignalR 连接: {ConnectionId}", Context.ConnectionId);
+                    Context.Abort();
+                    return;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                // 瞬时数据库故障不断开；下一轮继续校验，撤销最迟在故障恢复后生效
+                _logger.LogWarning(ex, "SignalR 会话校验失败: {ConnectionId}", Context.ConnectionId);
+            }
+        }
     }
 
     public override async Task OnDisconnectedAsync(Exception? exception)
@@ -32,12 +74,31 @@ public sealed class NasHub : Hub
         await base.OnDisconnectedAsync(exception);
     }
 
+    private string UserGroupPrefix
+    {
+        get
+        {
+            var userId = Context.UserIdentifier;
+            if (string.IsNullOrEmpty(userId))
+                throw new HubException("连接缺少用户标识");
+            return $"user:{userId}:";
+        }
+    }
+
+    internal static string NormalizeGroupPath(string path)
+    {
+        var normalized = string.IsNullOrWhiteSpace(path) ? "/" : path.Replace('\\', '/');
+        if (!normalized.StartsWith('/'))
+            normalized = "/" + normalized;
+        return normalized.Length > 1 ? normalized.TrimEnd('/') : normalized;
+    }
+
     /// <summary>
-    /// 订阅文件变更通知
+    /// 订阅文件变更通知。组名带用户前缀，虚拟路径相同的不同用户不会互收事件。
     /// </summary>
     public async Task SubscribeToPath(string path)
     {
-        await Groups.AddToGroupAsync(Context.ConnectionId, $"path:{path}");
+        await Groups.AddToGroupAsync(Context.ConnectionId, $"{UserGroupPrefix}path:{NormalizeGroupPath(path)}");
         _logger.LogDebug("客户端 {ConnectionId} 订阅路径: {Path}", Context.ConnectionId, path);
     }
 
@@ -46,7 +107,7 @@ public sealed class NasHub : Hub
     /// </summary>
     public async Task UnsubscribeFromPath(string path)
     {
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"path:{path}");
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"{UserGroupPrefix}path:{NormalizeGroupPath(path)}");
         _logger.LogDebug("客户端 {ConnectionId} 取消订阅路径: {Path}", Context.ConnectionId, path);
     }
 
@@ -61,7 +122,7 @@ public sealed class NasHub : Hub
     /// </remarks>
     public async Task SubscribeToAll()
     {
-        await Groups.AddToGroupAsync(Context.ConnectionId, "all");
+        await Groups.AddToGroupAsync(Context.ConnectionId, $"{UserGroupPrefix}all");
         _logger.LogDebug("客户端 {ConnectionId} 订阅全局文件变更", Context.ConnectionId);
     }
 
@@ -70,7 +131,7 @@ public sealed class NasHub : Hub
     /// </summary>
     public async Task UnsubscribeFromAll()
     {
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId, "all");
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"{UserGroupPrefix}all");
         _logger.LogDebug("客户端 {ConnectionId} 取消订阅全局文件变更", Context.ConnectionId);
     }
 }
@@ -101,9 +162,10 @@ public sealed class HubNotificationService(
     /// 主动 reload 兜底。根目录文件不受影响是因为 GetDirectoryName("/") 返回 null，
     /// 被归一回 "/"，恰好等于原值。
     /// </remarks>
-    public async Task NotifyFileChangedAsync(string path, FileChangeType changeType, object? data = null)
+    public async Task NotifyFileChangedAsync(Guid userId, string path, FileChangeType changeType, object? data = null)
     {
-        var groupPath = string.IsNullOrEmpty(path) ? "/" : path.Replace('\\', '/');
+        var groupPath = NasHub.NormalizeGroupPath(path);
+        var userPrefix = $"user:{userId}:";
 
         var payload = new
         {
@@ -114,10 +176,10 @@ public sealed class HubNotificationService(
         };
 
         // 目录组：浏览该目录的客户端（Files 页等）做精准静默刷新
-        await hubContext.Clients.Group($"path:{groupPath}").SendAsync("FileChanged", payload);
+        await hubContext.Clients.Group($"{userPrefix}path:{groupPath}").SendAsync("FileChanged", payload);
 
         // 全局组：Dashboard 等聚合视图订阅。对目录组订阅者是冗余推送，
         // 但消费端都是幂等刷新（防抖后重拉聚合数据），重复无副作用
-        await hubContext.Clients.Group("all").SendAsync("FileChanged", payload);
+        await hubContext.Clients.Group($"{userPrefix}all").SendAsync("FileChanged", payload);
     }
 }

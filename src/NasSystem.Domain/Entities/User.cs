@@ -69,6 +69,9 @@ public sealed class User : Entity
     /// </summary>
     public string HomeDirectory { get; private set; } = string.Empty;
 
+    /// <summary>会话版本：改密、改角色或禁用时递增，使已签发令牌立即失效。</summary>
+    public int TokenVersion { get; private set; }
+
     /// <summary>
     /// 创建新用户
     /// </summary>
@@ -107,6 +110,7 @@ public sealed class User : Entity
     {
         PasswordHash = newPasswordHash;
         PasswordSalt = newPasswordSalt;
+        TokenVersion++;
         MarkAsModified();
         AddDomainEvent(new UserPasswordChangedEvent(Id));
     }
@@ -128,6 +132,7 @@ public sealed class User : Entity
     {
         var oldRole = Role;
         Role = newRole;
+        TokenVersion++;
         MarkAsModified();
         AddDomainEvent(new UserRoleChangedEvent(Id, oldRole, newRole));
     }
@@ -138,6 +143,7 @@ public sealed class User : Entity
     public void SetEnabled(bool enabled)
     {
         IsEnabled = enabled;
+        TokenVersion++;
         MarkAsModified();
     }
 
@@ -196,6 +202,7 @@ public sealed class User : Entity
         long? quotaBytes,
         long usedBytes,
         string homeDirectory,
+        int tokenVersion,
         DateTime createdAt,
         DateTime? updatedAt)
     {
@@ -213,6 +220,7 @@ public sealed class User : Entity
             QuotaBytes = quotaBytes,
             UsedBytes = usedBytes,
             HomeDirectory = homeDirectory,
+            TokenVersion = tokenVersion,
             CreatedAt = createdAt,
             UpdatedAt = updatedAt,
         };

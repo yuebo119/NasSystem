@@ -262,6 +262,27 @@ describe('useFileStore', () => {
       expect(store.isLoading).toBe(false)
     })
 
+    it('旧目录响应不得覆盖新目录或提前结束加载态', async () => {
+      let resolveOld!: (value: Awaited<ReturnType<typeof fileApi.getDirectory>>) => void
+      let resolveNew!: (value: Awaited<ReturnType<typeof fileApi.getDirectory>>) => void
+      const oldResponse = new Promise<Awaited<ReturnType<typeof fileApi.getDirectory>>>(resolve => { resolveOld = resolve })
+      const newResponse = new Promise<Awaited<ReturnType<typeof fileApi.getDirectory>>>(resolve => { resolveNew = resolve })
+      mockGetDirectory.mockImplementation(path => path === '/old' ? oldResponse : newResponse)
+      const store = useFileStore()
+
+      const oldLoad = store.loadDirectory('/old')
+      const newLoad = store.loadDirectory('/new')
+      resolveOld({ success: true, data: { ...makeDir([]), path: '/old' }, timestamp: '' })
+      await oldLoad
+      expect(store.isLoading).toBe(true)
+
+      resolveNew({ success: true, data: { ...makeDir([makeFile({ id: 'n', name: 'new.txt' })]), path: '/new' }, timestamp: '' })
+      await newLoad
+      expect(store.currentPath).toBe('/new')
+      expect(names(store.files)).toEqual(['new.txt'])
+      expect(store.isLoading).toBe(false)
+    })
+
     it('接口失败时保持原有内容，isLoading 仍复位', async () => {
       mockGetDirectory.mockResolvedValue({ success: false, timestamp: '' })
       const store = useFileStore()

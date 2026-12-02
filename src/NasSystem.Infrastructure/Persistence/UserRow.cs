@@ -30,6 +30,7 @@ public partial class UserRow
     [Column("QuotaBytes")] public long? QuotaBytes { get; set; }
     [Column("UsedBytes")] public long UsedBytes { get; set; }
     [Column("HomeDirectory")] public string HomeDirectory { get; set; } = string.Empty;
+    [Column("TokenVersion")] public int TokenVersion { get; set; }
     [Column("CreatedAt")] public DateTime CreatedAt { get; set; }
     [Column("UpdatedAt")] public DateTime? UpdatedAt { get; set; }
 }

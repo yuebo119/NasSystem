@@ -8,6 +8,7 @@ namespace NasSystem.Api.Extensions;
 using System.Security.Claims;
 using NasSystem.Application.Users;
 using NasSystem.Application.Users.Dtos;
+using NasSystem.Domain.Enums;
 using NasSystem.Shared;
 
 /// <summary>
@@ -160,9 +161,12 @@ public static class UserEndpoints
 
     private static async Task<IResult> CreateUser(
         CreateUserDto request,
+        ClaimsPrincipal user,
         IUserService userService)
     {
-        var result = await userService.CreateAsync(request);
+        if (!TryGetActor(user, out var actorUserId, out var actorRole))
+            return Results.Unauthorized();
+        var result = await userService.CreateAsync(request, actorUserId, actorRole);
         return result.IsSuccess
             ? Results.Created($"/api/v1/users/{result.Value.Id}", ApiResponse<UserDto>.Ok(result.Value))
             : result.ToHttpResult();
@@ -171,9 +175,12 @@ public static class UserEndpoints
     private static async Task<IResult> UpdateUser(
         Guid id,
         UpdateUserDto request,
+        ClaimsPrincipal user,
         IUserService userService)
     {
-        var result = await userService.UpdateAsync(id, request);
+        if (!TryGetActor(user, out var actorUserId, out var actorRole))
+            return Results.Unauthorized();
+        var result = await userService.UpdateAsync(id, request, actorUserId, actorRole);
         return result.ToHttpResult();
     }
 
@@ -205,10 +212,19 @@ public static class UserEndpoints
     private static async Task<IResult> ResetPassword(
         Guid id,
         ResetPasswordDto request,
+        ClaimsPrincipal user,
         IUserService userService)
     {
-        var result = await userService.ResetPasswordAsync(id, request.NewPassword);
+        if (!TryGetActor(user, out var actorUserId, out var actorRole))
+            return Results.Unauthorized();
+        var result = await userService.ResetPasswordAsync(id, request.NewPassword, actorUserId, actorRole);
         return result.ToHttpResult();
+    }
+
+    private static bool TryGetActor(ClaimsPrincipal user, out Guid actorUserId, out UserRole actorRole)
+    {
+        actorUserId = Guid.TryParse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : Guid.Empty;
+        return Enum.TryParse(user.FindFirst(ClaimTypes.Role)?.Value, out actorRole);
     }
 }
 

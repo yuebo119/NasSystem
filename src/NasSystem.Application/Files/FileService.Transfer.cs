@@ -23,11 +23,16 @@ using static NasSystem.Shared.ByteSizeFormatter;
 /// 文件服务实现
 public sealed partial class FileService 
 {
+    private static readonly KeyedGate UploadGates = new();
+
     public async Task<Result<FileItemDto>> CreateFolderAsync(
         CreateFolderRequest request,
         Guid userId,
         CancellationToken cancellationToken = default)
     {
+        if (ValidateNameForIo(request.Name) is { } invalidName)
+            return Result<FileItemDto>.Failure(invalidName);
+
         var parentPath = NormalizePath(request.ParentPath);
         var newPath = CombinePath(parentPath, request.Name);
 
@@ -72,7 +77,7 @@ public sealed partial class FileService
         if (saved.IsFailure)
             return Result<FileItemDto>.Failure(saved.Error);
 
-        await NotifyChangedAsync(parentPath, FileChangeType.Created, folder.Path);
+        await NotifyChangedAsync(userId, parentPath, FileChangeType.Created, folder.Path);
         return Result<FileItemDto>.Success(MapToDto(folder));
     }
 
@@ -82,6 +87,26 @@ public sealed partial class FileService
         Guid userId,
         CancellationToken cancellationToken = default)
     {
+        var destination = NormalizePath(metadata.DestinationPath);
+        var targetPath = CombinePath(destination, metadata.FileName);
+        // 同一路径从读取旧内容、建版本到落盘与提交必须串行，否则后提交的
+        // 请求可能把旧大小/哈希写回数据库，而磁盘已是另一请求的新内容
+        var gateKey = OperatingSystem.IsWindows() ? targetPath.ToUpperInvariant() : targetPath;
+        using var gate = await UploadGates.AcquireAsync(gateKey, cancellationToken);
+        return await UploadFileCoreAsync(metadata, fileStream, userId, cancellationToken);
+    }
+
+    private async Task<Result<FileItemDto>> UploadFileCoreAsync(
+        UploadFileMetadata metadata,
+        Stream fileStream,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        // 名称必须先于查询与 IO 校验：实体工厂的校验晚于临时文件写入和落位，
+        // 到达工厂时池外文件已经被覆盖
+        if (ValidateNameForIo(metadata.FileName) is { } invalidName)
+            return Result<FileItemDto>.Failure(invalidName);
+
         var destPath = NormalizePath(metadata.DestinationPath);
         var filePath = CombinePath(destPath, metadata.FileName);
 
@@ -193,9 +218,9 @@ public sealed partial class FileService
                 return Result<FileItemDto>.Failure(limitError.Value);
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch
         {
-            // 写入失败：清理半成品临时文件，目标路径保持原状
+            // 写入失败或取消：清理半成品临时文件，目标路径保持原状
             TryDeleteTempFile(tempPath);
             throw;
         }
@@ -207,6 +232,7 @@ public sealed partial class FileService
         // 临时文件落位（覆盖语义：同卷 rename，旧文件被替换）
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             // 覆盖上传：旧内容先进版本库再替换（ROADMAP Phase 1 自动版本）。
             // 时机必须在 File.Move 之前——替换后旧 inode 只被版本硬链接持有，
             // 内容还在但已无法从当前路径读取。快照失败不阻断上传（服务内兜底）。
@@ -249,17 +275,18 @@ public sealed partial class FileService
             {
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex)
             {
-                // 覆盖分支：版本快照里是旧内容，拷回去让库与盘重新一致
-                var restored = await TryRestoreOverwrittenContentAsync(existingItem, cancellationToken);
+                // 覆盖分支：版本快照里是旧内容，拷回去让库与盘重新一致。
+                // 取消同样要补偿，且补偿不能沿用已取消的 token
+                var restored = await TryRestoreOverwrittenContentAsync(existingItem, CancellationToken.None);
                 _logger.LogError(ex,
                     "覆盖上传库提交失败，已补偿（从版本快照恢复旧内容: {Restored}）: Path={Path}",
                     restored, existingItem.Path);
                 throw;
             }
             // ITM-N25：覆盖上传是 Modified 变更，与新建同等推送（否则订阅端不刷新）
-            await NotifyChangedAsync(destPath, FileChangeType.Modified, existingItem.Path);
+            await NotifyChangedAsync(userId, destPath, FileChangeType.Modified, existingItem.Path);
             await AutoRecognizeAsync(existingItem, cancellationToken);
             return Result<FileItemDto>.Success(MapToDto(existingItem));
         }
@@ -276,18 +303,40 @@ public sealed partial class FileService
             hash: hash);
 
         await _fileRepository.AddAsync(file, cancellationToken);
-        var saved = await SaveChangesWithConflictGuardAsync(FileErrors.AlreadyExists(filePath), cancellationToken);
-        if (saved.IsFailure)
+        try
         {
-            // 新文件分支：删掉刚落位的孤儿物理文件。不删的话它没有库记录，
-            // 下次扫描会把它当新发现入库、归属记为触发扫描的人（审计 F-031）
+            var saved = await SaveChangesWithConflictGuardAsync(FileErrors.AlreadyExists(filePath), cancellationToken);
+            if (saved.IsFailure)
+            {
+                // 新文件分支：删掉刚落位的孤儿物理文件。不删的话它没有库记录，
+                // 下次扫描会把它当新发现入库、归属记为触发扫描的人（审计 F-031）
+                TryDeletePhysicalFile(physicalPath);
+                return Result<FileItemDto>.Failure(saved.Error);
+            }
+        }
+        catch
+        {
+            // 取消与提交异常同样会留下无记录文件
             TryDeletePhysicalFile(physicalPath);
-            return Result<FileItemDto>.Failure(saved.Error);
+            throw;
         }
 
-        await NotifyChangedAsync(destPath, FileChangeType.Created, file.Path);
+        await NotifyChangedAsync(userId, destPath, FileChangeType.Created, file.Path);
         await AutoRecognizeAsync(file, cancellationToken);
         return Result<FileItemDto>.Success(MapToDto(file));
+    }
+
+    private static Error? ValidateNameForIo(string name)
+    {
+        try
+        {
+            FileItem.ValidateName(name);
+            return null;
+        }
+        catch (ArgumentException ex)
+        {
+            return new Error("File.InvalidName", ex.Message);
+        }
     }
 
     /// <summary>
@@ -364,18 +413,16 @@ public sealed partial class FileService
             return Result<FileItemDto>.Failure(FileErrors.NotFound(path));
 
         // ITM-N20：新名先过名称不变量，防止 "../x" 类输入经路径拼接逃逸挂载根
-        try
-        {
-            FileItem.ValidateName(request.NewName);
-        }
-        catch (ArgumentException ex)
-        {
-            return Result<FileItemDto>.Failure(new Error("File.InvalidName", ex.Message));
-        }
+        if (ValidateNameForIo(request.NewName) is { } invalidName)
+            return Result<FileItemDto>.Failure(invalidName);
 
         var parentPath = GetParentPath(path);
         var newPath = CombinePath(parentPath, request.NewName);
-        
+        if (newPath == path)
+            return Result<FileItemDto>.Success(MapToDto(item));
+        if (request.Overwrite && !await TryDeleteOverwriteTargetAsync(newPath, userId, cancellationToken))
+            return Result<FileItemDto>.Failure(FileErrors.AlreadyExists(newPath));
+
         // F-094：目标路径含回收站记录时不得改名（物理同路径，Move 非覆盖语义会失败，
         // 也可能破坏回收站内容）。本人回收站记录同样视为占用，提示先去回收站处理
         var renameConflict = await CheckDestinationConflictAsync(
@@ -398,9 +445,36 @@ public sealed partial class FileService
         // 按路径下载/移动/扫描同步全拿到旧路径（浏览按 ParentId 联动看不出问题）
         await RewriteDescendantPathsAsync(path, newPath, oldPhysicalPath, newPhysicalPath, cancellationToken);
 
-        var saved = await SaveChangesWithConflictGuardAsync(FileErrors.AlreadyExists(newPath), cancellationToken);
+        void RollbackPhysical()
+        {
+            // 数据库未接受新路径，物理文件必须回到原位，否则下载与记录全部错位
+            try
+            {
+                _fileSystemService.Move(newPhysicalPath, oldPhysicalPath);
+            }
+            catch (Exception rollbackEx)
+            {
+                _logger.LogError(rollbackEx,
+                    "重命名回滚失败（库已拒绝、物理已移）: From={From}, To={To}",
+                    newPhysicalPath, oldPhysicalPath);
+            }
+        }
+
+        Result saved;
+        try
+        {
+            saved = await SaveChangesWithConflictGuardAsync(FileErrors.AlreadyExists(newPath), cancellationToken);
+        }
+        catch
+        {
+            RollbackPhysical();
+            throw;
+        }
         if (saved.IsFailure)
+        {
+            RollbackPhysical();
             return Result<FileItemDto>.Failure(saved.Error);
+        }
 
         // 版本号：父目录的条目集合变了（名字变了）。子树内目录的内容没变
         // （还是那些子项），不需要 bump；根实体经 UoW 跟踪已 bump 父目录，
@@ -408,7 +482,7 @@ public sealed partial class FileService
         BumpParentVersion(path);
         BumpParentVersion(newPath);
 
-        await NotifyChangedAsync(GetParentPath(newPath), FileChangeType.Renamed, item.Path);
+        await NotifyChangedAsync(userId, GetParentPath(newPath), FileChangeType.Renamed, item.Path);
 
         return Result<FileItemDto>.Success(MapToDto(item));
     }
@@ -419,6 +493,8 @@ public sealed partial class FileService
         CancellationToken cancellationToken = default)
     {
         var results = new List<FileItemDto>();
+        if (request.DestinationName is { } destinationName && ValidateNameForIo(destinationName) is { } invalidName)
+            return Result<IReadOnlyList<FileItemDto>>.Failure(invalidName);
         var destPath = NormalizePath(request.DestinationPath);
         var movedFromPaths = new List<string>();
 
@@ -459,9 +535,16 @@ public sealed partial class FileService
             if (destPath.StartsWith(normalized + "/", StringComparison.Ordinal) || destPath == normalized)
                 continue;
 
-            var newPath = CombinePath(destPath, item.Name);
+            var targetName = request.SourcePaths.Count == 1 ? request.DestinationName ?? item.Name : item.Name;
+            var newPath = CombinePath(destPath, targetName);
             if (string.Equals(newPath, normalized, StringComparison.Ordinal))
                 continue; // 目标与源相同：无操作
+
+            if (request.OverwriteDestination && !await TryDeleteOverwriteTargetAsync(newPath, userId, cancellationToken))
+            {
+                _logger.LogWarning("覆盖移动跳过：目标不是可替换的本人文件 {Path}", newPath);
+                continue;
+            }
 
             // F-094：目标路径含回收站记录时不得移动（物理同路径，Move 非覆盖
             // 语义会失败且可能破坏回收站内容）。批量语义：跳过该项并记日志
@@ -543,7 +626,7 @@ public sealed partial class FileService
                 DirectoryVersion.Bump(fromParent);
             DirectoryVersion.Bump(destPath);
 
-            await NotifyChangedAsync(destPath, FileChangeType.Moved, destPath);
+            await NotifyChangedAsync(userId, destPath, FileChangeType.Moved, destPath);
         }
         return Result<IReadOnlyList<FileItemDto>>.Success(results);
     }
@@ -554,6 +637,8 @@ public sealed partial class FileService
         CancellationToken cancellationToken = default)
     {
         var results = new List<FileItemDto>();
+        if (request.DestinationName is { } destinationName && ValidateNameForIo(destinationName) is { } invalidName)
+            return Result<IReadOnlyList<FileItemDto>>.Failure(invalidName);
         var destPath = NormalizePath(request.DestinationPath);
 
         // 默认池与目标目录准备（与 MoveAsync 共用同一前奏与报错语义）
@@ -569,9 +654,17 @@ public sealed partial class FileService
             // 多用户隔离：不存在与非本人的源都跳过（同移动批次语义）
             if (sourceItem is null || sourceItem.OwnerId != userId) continue;
 
-            // 生成不重复的目标名称
-            var targetName = await GenerateUniqueCopyNameAsync(destPath, sourceItem.Name, sourceItem.ItemType == FileItemType.Folder, cancellationToken);
+            var targetName = request.SourcePaths.Count == 1 && request.DestinationName is not null
+                ? request.DestinationName
+                : await GenerateUniqueCopyNameAsync(destPath, sourceItem.Name, sourceItem.ItemType == FileItemType.Folder, cancellationToken);
             var targetPath = CombinePath(destPath, targetName);
+            if (targetPath == normalized)
+                continue;
+            if (request.OverwriteDestination && !await TryDeleteOverwriteTargetAsync(targetPath, userId, cancellationToken))
+            {
+                _logger.LogWarning("覆盖复制跳过：目标不是可替换的本人文件 {Path}", targetPath);
+                continue;
+            }
             var targetPhysicalPath = GetPhysicalPath(targetPath, poolMountPath);
 
             if (sourceItem.ItemType == FileItemType.Folder)
@@ -599,8 +692,31 @@ public sealed partial class FileService
             return Result<IReadOnlyList<FileItemDto>>.Failure(saved.Error);
 
         if (results.Count > 0)
-            await NotifyChangedAsync(destPath, FileChangeType.Created, destPath);
+            await NotifyChangedAsync(userId, destPath, FileChangeType.Created, destPath);
         return Result<IReadOnlyList<FileItemDto>>.Success(results);
+    }
+
+    /// <summary>
+    /// WebDAV Overwrite: T 的单文件替换：先走统一永久删除用例，保留自动版本、
+    /// 属主校验与只读保护。目标不存在、非本人或文件夹时返回 false。
+    /// </summary>
+    private async Task<bool> TryDeleteOverwriteTargetAsync(
+        string targetPath,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var target = await _fileRepository.GetByPathIncludingDeletedAsync(targetPath, cancellationToken);
+        if (target is null)
+            return true;
+        if (target.IsDeleted || target.OwnerId != userId || target.ItemType != FileItemType.File)
+            return false;
+
+        var deleted = await DeleteAsync(new DeleteItemsRequest
+        {
+            Paths = [targetPath],
+            Permanent = true
+        }, userId, cancellationToken);
+        return deleted.IsSuccess && deleted.Value.FailedItems.Count == 0;
     }
 
     /// <summary>

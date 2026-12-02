@@ -54,7 +54,7 @@ public static class RowMapper
             row.Id, row.Username, row.PasswordHash, row.PasswordSalt,
             row.DisplayName, row.Email, row.Role,
             row.IsEnabled, row.LastLoginAt, row.QuotaBytes, row.UsedBytes,
-            row.HomeDirectory, row.CreatedAt, row.UpdatedAt);
+            row.HomeDirectory, row.TokenVersion, row.CreatedAt, row.UpdatedAt);
 
     public static UserRow ToRow(this User entity) =>
         new()
@@ -71,6 +71,7 @@ public static class RowMapper
             QuotaBytes = entity.QuotaBytes,
             UsedBytes = entity.UsedBytes,
             HomeDirectory = entity.HomeDirectory,
+            TokenVersion = entity.TokenVersion,
             CreatedAt = entity.CreatedAt,
             UpdatedAt = entity.UpdatedAt,
         };

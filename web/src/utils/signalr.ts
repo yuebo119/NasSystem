@@ -8,6 +8,13 @@ import type { HubConnection } from '@microsoft/signalr'
 let connection: HubConnection | null = null
 let startPromise: Promise<void> | null = null
 
+type Subscription =
+  | { kind: 'directory'; path: string }
+  | { kind: 'all' }
+
+const subscriptions = new Map<symbol, Subscription>()
+let subscriptionRetryTimer: ReturnType<typeof setTimeout> | null = null
+
 /** 获取（惰性创建并启动）全局 SignalR 连接 */
 export function getHubConnection(): HubConnection {
   if (connection) return connection
@@ -23,6 +30,7 @@ export function getHubConnection(): HubConnection {
     .configureLogging(process.env.NODE_ENV === 'production' ? LogLevel.Warning : LogLevel.Information)
     .withAutomaticReconnect()
     .build()
+  const conn = connection
 
   // 连接走到终态断开时清掉 startPromise：包括 withAutomaticReconnect 的
   // 重连放弃与显式 stop()。此时 state 已回 Disconnected，下一次
@@ -36,7 +44,47 @@ export function getHubConnection(): HubConnection {
     startPromise = null
   })
 
+  // SignalR 的组订阅绑定连接，自动重连后必须按注册表恢复。
+  // 旧连接的回调不能改写新连接状态，stopHubConnection 会先摘除单例。
+  connection.onreconnected(async () => {
+    if (connection !== conn) return
+    try {
+      for (const subscription of subscriptions.values()) {
+        if (subscription.kind === 'directory') {
+          await conn.invoke('SubscribeToPath', subscription.path)
+        } else {
+          await conn.invoke('SubscribeToAll')
+        }
+      }
+      stateListeners.forEach(listener => listener(true))
+    } catch {
+      stateListeners.forEach(listener => listener(false))
+      scheduleSubscriptionRetry(conn)
+    }
+  })
+
   return connection
+}
+
+function scheduleSubscriptionRetry(conn: HubConnection) {
+  if (subscriptionRetryTimer || connection !== conn) return
+  subscriptionRetryTimer = setTimeout(async () => {
+    subscriptionRetryTimer = null
+    if (connection !== conn || conn.state !== 'Connected') return
+    try {
+      for (const subscription of subscriptions.values()) {
+        if (subscription.kind === 'directory') {
+          await conn.invoke('SubscribeToPath', subscription.path)
+        } else {
+          await conn.invoke('SubscribeToAll')
+        }
+      }
+      stateListeners.forEach(listener => listener(true))
+    } catch {
+      stateListeners.forEach(listener => listener(false))
+      scheduleSubscriptionRetry(conn)
+    }
+  }, 2000)
 }
 
 /** 确保连接已启动（幂等，可重复调用） */
@@ -67,8 +115,11 @@ export async function subscribeDirectory(
     if (payload?.path) onFileChanged(payload.path, payload.changeType ?? 'Modified')
   }
   conn.on('FileChanged', handler)
+  const subscriptionId = Symbol('directory')
+  subscriptions.set(subscriptionId, { kind: 'directory', path })
 
   return async () => {
+    subscriptions.delete(subscriptionId)
     conn.off('FileChanged', handler)
     try {
       await conn.invoke('UnsubscribeFromPath', path)
@@ -93,8 +144,11 @@ export async function subscribeAllChanges(
     if (payload?.path) onFileChanged(payload.path, payload.changeType ?? 'Modified')
   }
   conn.on('FileChanged', handler)
+  const subscriptionId = Symbol('all')
+  subscriptions.set(subscriptionId, { kind: 'all' })
 
   return async () => {
+    subscriptions.delete(subscriptionId)
     conn.off('FileChanged', handler)
     try {
       await conn.invoke('UnsubscribeFromAll')
@@ -118,7 +172,7 @@ function ensureStateHooked(conn: HubConnection) {
   stateHooked = true
   conn.onclose(() => stateListeners.forEach(l => l(false)))
   conn.onreconnecting(() => stateListeners.forEach(l => l(false)))
-  conn.onreconnected(() => stateListeners.forEach(l => l(true)))
+  // connected 由连接级 onreconnected 在订阅恢复成功后通知，避免提前报绿
 }
 
 export function watchHubConnectionState(
@@ -147,6 +201,11 @@ export async function stopHubConnection(): Promise<void> {
   // getHubConnection() 应新建连接而不是拿到正在关闭的旧实例
   connection = null
   startPromise = null
+  subscriptions.clear()
+  if (subscriptionRetryTimer) {
+    clearTimeout(subscriptionRetryTimer)
+    subscriptionRetryTimer = null
+  }
   // stateHooked 必须一起复位：它标记"当前连接已挂过模块级 state 钩子"。
   // 不复位的话，stop 之后新建的连接会被 ensureStateHooked 直接跳过，
   // 页面再也收不到连接状态变化（重新登录后实时状态永远显示已断开）

@@ -51,6 +51,14 @@ internal sealed class KeyedGate
         return new ReleaseHandle(gate);
     }
 
+    /// <summary>按规范路径串取分片；同一进程内同路径的上传/覆盖序列互斥。</summary>
+    public async Task<IDisposable> AcquireAsync(string key, CancellationToken cancellationToken = default)
+    {
+        var gate = _gates[(uint)StringComparer.Ordinal.GetHashCode(key) % (uint)_gates.Length];
+        await gate.WaitAsync(cancellationToken);
+        return new ReleaseHandle(gate);
+    }
+
     private sealed class ReleaseHandle(SemaphoreSlim gate) : IDisposable
     {
         private int _released;

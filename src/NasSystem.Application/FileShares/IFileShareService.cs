@@ -126,6 +126,12 @@ public sealed record ShareDownloadTarget
     /// <summary>文件夹 ZIP 的物理目录（单文件下载为 null，由 Api 层边扫边压缩）</summary>
     public string? ZipDirectory { get; init; }
 
+    /// <summary>基于数据库活动条目生成的 ZIP 文件清单；null 表示调用方未提供清单。</summary>
+    public IReadOnlyList<ShareZipEntry>? ZipEntries { get; init; }
+
     public required string FileName { get; init; }
     public required string ContentType { get; init; }
 }
+
+/// <summary>分享 ZIP 中一个允许下载的活动文件。</summary>
+public sealed record ShareZipEntry(string PhysicalPath, string EntryName);

@@ -9,9 +9,11 @@ using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using NasSystem.Api.Extensions;
 using NasSystem.Application.Users.Dtos;
 using NasSystem.Domain.Entities;
 using NasSystem.Domain.Enums;
+using NasSystem.Domain.Repositories;
 using NasSystem.Shared;
 using Xunit;
 
@@ -350,6 +352,65 @@ public class UserEndpointsIntegrationTests : ApiTestBase
     }
 
     [Fact]
+    public async Task UpdateUser_AdminCannotPromoteSelfToSuperAdmin()
+    {
+        var adminName = "selfpromote" + Guid.NewGuid().ToString("N")[..6];
+        SetAuthToken(await GetAuthTokenAsync(adminName, "password123", UserRole.Admin));
+        Guid adminId;
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+            adminId = (await users.GetAllAsync()).Single(u => u.Username == adminName).Id;
+        }
+
+        var response = await Client.PutAsJsonAsync($"/api/v1/users/{adminId}",
+            new UpdateUserDto(Role: "SuperAdmin"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        using var checkScope = Factory.Services.CreateScope();
+        var checkUsers = checkScope.ServiceProvider.GetRequiredService<IUserRepository>();
+        (await checkUsers.GetByIdAsync(adminId))!.Role.Should().Be(UserRole.Admin);
+    }
+
+    [Fact]
+    public async Task UpdateUser_AdminCannotModifySuperAdmin()
+    {
+        SetAuthToken(await GetAuthTokenAsync("supermodifier" + Guid.NewGuid().ToString("N")[..6],
+            "password123", UserRole.Admin));
+        var superAdminId = await SeedTestUserAsync("protected-super", "password123", UserRole.SuperAdmin);
+
+        var response = await Client.PutAsJsonAsync($"/api/v1/users/{superAdminId}",
+            new UpdateUserDto(IsEnabled: false));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task CreateUser_AdminCannotCreateSuperAdmin()
+    {
+        SetAuthToken(await GetAuthTokenAsync("supercreator" + Guid.NewGuid().ToString("N")[..6],
+            "password123", UserRole.Admin));
+
+        var response = await Client.PostAsJsonAsync("/api/v1/users",
+            new CreateUserDto("rogue-super-" + Guid.NewGuid().ToString("N")[..6], "password123", Role: "SuperAdmin"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task ResetPassword_AdminCannotResetSuperAdminPassword()
+    {
+        SetAuthToken(await GetAuthTokenAsync("superresetter" + Guid.NewGuid().ToString("N")[..6],
+            "password123", UserRole.Admin));
+        var superAdminId = await SeedTestUserAsync("reset-super", "password123", UserRole.SuperAdmin);
+
+        var response = await Client.PostAsJsonAsync($"/api/v1/users/{superAdminId}/reset-password",
+            new ResetPasswordDto("attacker-password"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
     public async Task UpdateUser_WithNonExistingId_ReturnsNotFound()
     {
         // Arrange
@@ -415,6 +476,78 @@ public class UserEndpointsIntegrationTests : ApiTestBase
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task DisabledUser_ExistingTokenIsRejectedImmediately()
+    {
+        SetAuthToken(await GetAuthTokenAsync("disableadmin" + Guid.NewGuid().ToString("N")[..6],
+            "password123", UserRole.Admin));
+        var targetUsername = "disabletarget" + Guid.NewGuid().ToString("N")[..6];
+        var targetToken = await GetAuthTokenAsync(targetUsername, "password123", UserRole.User);
+        Guid targetId;
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+            targetId = (await users.GetAllAsync()).Single(u => u.Username == targetUsername).Id;
+        }
+
+        var response = await Client.PutAsJsonAsync($"/api/v1/users/{targetId}", new UpdateUserDto(IsEnabled: false));
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/users/me");
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", targetToken);
+        var afterDisable = await Client.SendAsync(request);
+        afterDisable.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task PasswordReset_ExistingTokenIsRejectedImmediately()
+    {
+        SetAuthToken(await GetAuthTokenAsync("resetadmin" + Guid.NewGuid().ToString("N")[..6],
+            "password123", UserRole.Admin));
+        var targetUsername = "resettarget" + Guid.NewGuid().ToString("N")[..6];
+        var targetToken = await GetAuthTokenAsync(targetUsername, "password123", UserRole.User);
+        Guid targetId;
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+            targetId = (await users.GetAllAsync()).Single(u => u.Username == targetUsername).Id;
+        }
+
+        var response = await Client.PostAsJsonAsync($"/api/v1/users/{targetId}/reset-password",
+            new ResetPasswordDto("new-password-123"));
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/users/me");
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", targetToken);
+        var afterReset = await Client.SendAsync(request);
+        afterReset.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task RoleDemotion_ExistingAdminTokenLosesAuthorizationImmediately()
+    {
+        var adminUsername = "demoteadmin" + Guid.NewGuid().ToString("N")[..6];
+        var adminToken = await GetAuthTokenAsync(adminUsername, "password123", UserRole.Admin);
+        var superToken = await GetAuthTokenAsync("demotesuper" + Guid.NewGuid().ToString("N")[..6],
+            "password123", UserRole.SuperAdmin);
+        Guid adminId;
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+            adminId = (await users.GetAllAsync()).Single(u => u.Username == adminUsername).Id;
+        }
+
+        using var demote = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/users/{adminId}");
+        demote.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", superToken);
+        demote.Content = JsonContent.Create(new UpdateUserDto(Role: "User"));
+        (await Client.SendAsync(demote)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var adminRequest = new HttpRequestMessage(HttpMethod.Get, "/api/v1/users");
+        adminRequest.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", adminToken);
+        var afterDemotion = await Client.SendAsync(adminRequest);
+        afterDemotion.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]

@@ -224,6 +224,7 @@ public static class DependencyInjection
         // 存量行的 Regions 为 NULL，读取侧（RowMapper.ParseOcrRegions）
         // 统一降级为空列表——识别于本特性之前的图片无位置信息，前端纯文本展示
         await MigrateOcrRegionsColumnAsync(db, logger);
+        await MigrateUserTokenVersionColumnAsync(db, logger);
 
         // 带 WHERE 过滤条件的部分索引，生成器不产出，手工补。
         // 普通索引已随行模型的 [Index] 声明交给 MigrateAsync，不在这里重复。
@@ -353,6 +354,27 @@ public static class DependencyInjection
             System.Runtime.CompilerServices.FormattableStringFactory.Create(
                 """ALTER TABLE "FileOcrTexts" ADD COLUMN "Regions" TEXT NULL"""));
         logger.LogInformation("已迁移 FileOcrTexts：新增 Regions 列（OCR 行区域坐标，存量识别结果无位置信息按纯文本降级）");
+    }
+
+    /// <summary>
+    /// Users.TokenVersion 加列迁移：旧令牌没有版本声明，部署后统一失效，
+    /// 用户重新登录即可避免改密/禁用/降权无法撤销旧令牌。
+    /// </summary>
+    public static async Task MigrateUserTokenVersionColumnAsync(
+        DataSession<SqliteProvider> db,
+        Microsoft.Extensions.Logging.ILogger logger)
+    {
+        var columnCount = await db.ScalarAsync<long>(
+            System.Runtime.CompilerServices.FormattableStringFactory.Create(
+                """SELECT COUNT(*) FROM pragma_table_info('Users') WHERE name = 'TokenVersion'"""),
+            false);
+        if (columnCount > 0)
+            return;
+
+        await db.ExecuteAsync(
+            System.Runtime.CompilerServices.FormattableStringFactory.Create(
+                """ALTER TABLE "Users" ADD COLUMN "TokenVersion" INTEGER NOT NULL DEFAULT 0"""));
+        logger.LogInformation("已迁移 Users：新增 TokenVersion 列（旧版本令牌将要求重新登录）");
     }
 
     /// <summary>

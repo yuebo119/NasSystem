@@ -5,8 +5,11 @@
 
 namespace NasSystem.IntegrationTests;
 
+using System.IO.Compression;
 using System.Text;
 using FluentAssertions;
+using Microsoft.AspNetCore.Http;
+using NasSystem.Api.Endpoints;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using NasSystem.Application;
@@ -98,6 +101,75 @@ public class ShareSubPathOwnershipTests
                 // 断言：不得读到 B 的文件（修复前 IsSuccess 且流内容为 "user B content"）
                 download.IsFailure.Should().BeTrue(
                     "路径被他人重建后，旧分享码不得下载到新属主的文件");
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(storageRoot, recursive: true); } catch { }
+            try { File.Delete(dbPath); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task DownloadFolderZip_ExcludesSoftDeletedAndOtherOwnerFiles()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"ShareZip_{Guid.NewGuid():N}.db");
+        var storageRoot = Path.Combine(Path.GetTempPath(), $"ShareZipStore_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(storageRoot);
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:DefaultConnection"] = $"Data Source={dbPath}",
+                ["JwtSettings:SecretKey"] = "integration-test-secret-key-with-adequate-length-32",
+                ["JwtSettings:Issuer"] = "NasSystem",
+                ["JwtSettings:Audience"] = "NasSystemUsers",
+            }).Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddInfrastructureServices(config);
+        services.AddApplicationServices();
+        using var provider = services.BuildServiceProvider();
+        try
+        {
+            provider.InitializeDatabaseAsync().GetAwaiter().GetResult();
+            var ownerId = await SeedUserAsync(provider, "zip-owner");
+            var otherId = await SeedUserAsync(provider, "zip-other");
+            var poolId = await SeedPoolAsync(provider, storageRoot);
+            var rootId = await SeedFolderAsync(provider, "/ziproot", poolId, ownerId);
+            await SeedFileAsync(provider, "/ziproot/active.txt", poolId, ownerId, rootId, "active");
+            await SeedFileAsync(provider, "/ziproot/deleted.txt", poolId, ownerId, rootId, "deleted");
+            await SeedFileAsync(provider, "/ziproot/other.txt", poolId, otherId, rootId, "other");
+
+            string shareCode;
+            using (var scope = provider.CreateScope())
+            {
+                var fileItems = scope.ServiceProvider.GetRequiredService<IFileItemRepository>();
+                var unitOfWork = scope.ServiceProvider.GetRequiredService<NasSystem.Domain.Common.IUnitOfWork>();
+                await fileItems.SoftDeleteSubtreeAsync("/ziproot/deleted.txt", DateTime.UtcNow);
+                await unitOfWork.SaveChangesAsync();
+                var shareService = scope.ServiceProvider.GetRequiredService<IFileShareService>();
+                shareCode = (await shareService.CreateAsync(
+                    new CreateFileShareRequest { FileItemId = rootId, AccessType = ShareAccessType.Public },
+                    ownerId, "https://nas.local")).Value!.ShareCode;
+            }
+
+            using (var scope = provider.CreateScope())
+            {
+                var shareService = scope.ServiceProvider.GetRequiredService<IFileShareService>();
+                var download = await shareService.GetDownloadStreamAsync(shareCode, null, null);
+
+                download.IsSuccess.Should().BeTrue();
+                download.Value.ZipEntries.Should().NotBeNull();
+                download.Value.ZipEntries!.Select(e => e.EntryName).Should().Equal("active.txt");
+
+                var context = new DefaultHttpContext();
+                using var body = new MemoryStream();
+                context.Response.Body = body;
+                await new ZipDirectoryResult(download.Value.ZipDirectory!, download.Value.FileName,
+                    download.Value.ZipEntries).ExecuteAsync(context);
+                body.Position = 0;
+                using var archive = new ZipArchive(body, ZipArchiveMode.Read, leaveOpen: true);
+                archive.Entries.Select(e => e.FullName).Should().Equal("active.txt");
             }
         }
         finally

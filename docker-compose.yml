@@ -11,7 +11,8 @@ services:
       dockerfile: Dockerfile
     container_name: nas-system
     ports:
-      - "6050:6050"
+      # 仅本机调试可直连；外部访问统一经 Nginx，避免旁路 HTTPS 与安全头
+      - "127.0.0.1:6050:6050"
     volumes:
       # 数据持久化
       - nas-data:/app/data

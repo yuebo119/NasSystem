@@ -42,6 +42,8 @@ public class FileServiceTests
         _configurationMock = new Mock<IConfiguration>();
         _notifierMock = new Mock<NasSystem.Application.Notifications.IHubNotificationService>();
         _configurationMock.Setup(x => x["NasSystem:StoragePath"]).Returns("/mnt/storage");
+        _fileRepositoryMock.Setup(x => x.GetDescendantsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<FileItem>());
 
         _sut = new FileService(
             _fileRepositoryMock.Object,
@@ -407,6 +409,50 @@ public class FileServiceTests
         _fileSystemServiceMock.Verify(x => x.OpenWrite(It.IsAny<string>()), Times.Never);
     }
 
+    [Fact]
+    public async Task UploadFileAsync_WhenCancelled_DeletesPartialTemporaryFile()
+    {
+        var userId = Guid.NewGuid();
+        var pool = StoragePool.Create("default", "C:/storage", maxCapacityBytes: 1024L * 1024);
+        _userRepositoryMock.Setup(x => x.GetByIdAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((NasSystem.Domain.Entities.User?)null);
+        _storagePoolRepositoryMock.Setup(x => x.GetDefaultAsync(It.IsAny<CancellationToken>())).ReturnsAsync(pool);
+        _storagePoolRepositoryMock.Setup(x => x.GetByIdAsync(pool.Id, It.IsAny<CancellationToken>())).ReturnsAsync(pool);
+        _fileSystemServiceMock.Setup(x => x.OpenWrite(It.IsAny<string>())).Returns(Mock.Of<Stream>());
+        _fileSystemServiceMock.Setup(x => x.FileExists(It.IsAny<string>())).Returns(true);
+        var metadata = new UploadFileMetadata { FileName = "cancel.bin", DestinationPath = "/", FileSize = 0 };
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            _sut.UploadFileAsync(metadata, new CancelAfterFirstReadStream(), userId));
+
+        _fileSystemServiceMock.Verify(x => x.DeleteFile(It.Is<string>(p => p.Contains(".uploading-"))), Times.Once);
+        _fileSystemServiceMock.Verify(x => x.MoveFile(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
+    }
+
+    private sealed class CancelAfterFirstReadStream : Stream
+    {
+        private bool _readOnce;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!_readOnce)
+            {
+                _readOnce = true;
+                return ValueTask.FromResult(1);
+            }
+            throw new OperationCanceledException(cancellationToken);
+        }
+    }
+
     #endregion
 
     #region DeleteAsync Tests
@@ -611,6 +657,25 @@ public class FileServiceTests
         // Assert
         result.IsSuccess.Should().BeTrue();
         _fileSystemServiceMock.Verify(x => x.Move(It.IsAny<string>(), It.IsAny<string>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task RenameAsync_WhenDatabaseCommitFails_RestoresPhysicalPath()
+    {
+        var userId = Guid.NewGuid();
+        var file = CreateFileItem(Guid.NewGuid(), "old.txt", "/documents/old.txt", FileItemType.File, ownerId: userId);
+        var originalPhysicalPath = file.PhysicalPath;
+        _fileRepositoryMock.Setup(x => x.GetByPathAsync("/documents/old.txt", It.IsAny<CancellationToken>())).ReturnsAsync(file);
+        _fileRepositoryMock.Setup(x => x.GetByPathIncludingDeletedAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((FileItem?)null);
+        _unitOfWorkMock.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("database locked"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.RenameAsync(
+            new RenameItemRequest { Path = "/documents/old.txt", NewName = "new.txt" }, userId));
+
+        _fileSystemServiceMock.Verify(x => x.Move(
+            Path.Combine(Path.GetDirectoryName(originalPhysicalPath)!, "new.txt"), originalPhysicalPath), Times.Once);
     }
 
     [Fact]
@@ -869,6 +934,43 @@ public class FileServiceTests
         result.IsSuccess.Should().BeTrue();
         _fileSystemServiceMock.Verify(x => x.DeleteFile(It.IsAny<string>()), Times.Exactly(2));
         _fileRepositoryMock.Verify(x => x.DeleteAsync(It.IsAny<FileItem>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task EmptyRecycleBinAsync_WhenDatabaseCommitFails_RestoresPhysicalFiles()
+    {
+        var userId = Guid.NewGuid();
+        var item = CreateFileItem(Guid.NewGuid(), "deleted.txt", "/documents/deleted.txt", FileItemType.File);
+        _fileRepositoryMock.Setup(x => x.GetDeletedItemsAsync(userId, It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<FileItem> { item });
+        _fileRepositoryMock.Setup(x => x.GetDescendantsAsync(item.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<FileItem>());
+        _fileSystemServiceMock.Setup(x => x.FileExists(It.IsAny<string>())).Returns(true);
+        _unitOfWorkMock.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("database locked"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.EmptyRecycleBinAsync(userId));
+
+        _fileSystemServiceMock.Verify(x => x.MoveFile(
+            It.Is<string>(p => p.Contains(".uploading-delete-")), item.PhysicalPath, false), Times.Once);
+        _fileSystemServiceMock.Verify(x => x.DeleteFile(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task EmptyRecycleBinAsync_WhenCancelledAfterStaging_RestoresPhysicalFiles()
+    {
+        var userId = Guid.NewGuid();
+        var item = CreateFileItem(Guid.NewGuid(), "deleted.txt", "/documents/deleted.txt", FileItemType.File);
+        _fileRepositoryMock.Setup(x => x.GetDeletedItemsAsync(userId, It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<FileItem> { item });
+        _fileRepositoryMock.Setup(x => x.GetDescendantsAsync(item.Id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OperationCanceledException());
+        _fileSystemServiceMock.Setup(x => x.FileExists(It.IsAny<string>())).Returns(true);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => _sut.EmptyRecycleBinAsync(userId));
+
+        _fileSystemServiceMock.Verify(x => x.MoveFile(
+            It.Is<string>(p => p.Contains(".uploading-delete-")), item.PhysicalPath, false), Times.Once);
     }
 
     [Fact]

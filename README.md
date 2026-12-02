@@ -84,7 +84,7 @@
 
 ### 后端
 - .NET 11 (ASP.NET Core Minimal API)
-- PalORM 6.5.0 + SQLite（编译期生成的微 ORM）
+- PalORM 7.1.0 + SQLite（编译期生成的微 ORM）
 - Clean Architecture
 - SignalR (实时通信)
 - JWT 认证
@@ -135,6 +135,9 @@ NasSystem/
 # 克隆项目
 git clone https://github.com/your-repo/nas-system.git
 cd nas-system
+
+# 生成并导出强随机 JWT 密钥（不要使用文档中的示例值）
+export JWT_SECRET="$(openssl rand -base64 48)"
 
 # 启动服务
 docker-compose up -d

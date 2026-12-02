@@ -21,7 +21,7 @@ using Xunit;
 /// <summary>推送替身：服务级测试不起 SignalR 宿主，通知走 no-op</summary>
 internal sealed class NoopNotifier : NasSystem.Application.Notifications.IHubNotificationService
 {
-    public Task NotifyFileChangedAsync(string path, NasSystem.Application.Notifications.FileChangeType changeType, object? data = null)
+    public Task NotifyFileChangedAsync(Guid userId, string path, NasSystem.Application.Notifications.FileChangeType changeType, object? data = null)
         => Task.CompletedTask;
 }
 
@@ -132,6 +132,45 @@ public class VersionAtomicityRegressionTests
                 restored.IsFailure.Should().BeTrue(
                     "文件记录已不存在时恢复必须失败：标完 IsCurrent 返回成功会让用户以为内容已落地");
             }
+        }
+        finally
+        {
+            try { Directory.Delete(storageRoot, recursive: true); } catch { }
+            try { File.Delete(dbPath); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task RestoreVersion_WhenPathProtected_DoesNotReplacePhysicalFile()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"VerProt_{Guid.NewGuid():N}.db");
+        var storageRoot = Path.Combine(Path.GetTempPath(), $"VerProtStore_{Guid.NewGuid():N}");
+        var (provider, userId, fileItemId, _) = await BuildWorldAsync(dbPath, storageRoot);
+        try
+        {
+            using (var scope = provider.CreateScope())
+            {
+                var versions = scope.ServiceProvider.GetRequiredService<IFileVersionService>();
+                var fileItems = scope.ServiceProvider.GetRequiredService<IFileItemRepository>();
+                var protectedDirectories = scope.ServiceProvider.GetRequiredService<IProtectedDirectoryRepository>();
+                var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+                var item = (await fileItems.GetByIdAsync(fileItemId))!;
+                await versions.CreateAutoVersionAsync(item, storageRoot, userId);
+                await protectedDirectories.AddAsync(ProtectedDirectory.Create(fileItemId, userId));
+                await unitOfWork.SaveChangesAsync();
+                await File.WriteAllTextAsync(item.PhysicalPath, "current protected content");
+            }
+
+            using (var scope = provider.CreateScope())
+            {
+                var versions = scope.ServiceProvider.GetRequiredService<IFileVersionService>();
+                var restored = await versions.RestoreVersionAsync(fileItemId, 1, userId);
+
+                restored.IsFailure.Should().BeTrue("版本恢复不能绕过只读保护");
+                restored.Error.Code.Should().Contain("Protected");
+            }
+            var physicalPath = Path.Combine(storageRoot, "target.txt");
+            (await File.ReadAllTextAsync(physicalPath)).Should().Be("current protected content");
         }
         finally
         {

@@ -310,6 +310,60 @@ public class WebDavEndpointTests : ApiTestBase, IDisposable
         (await newGet.Content.ReadAsStringAsync()).Should().Be("move me");
     }
 
+    [Theory]
+    [InlineData("MOVE")]
+    [InlineData("COPY")]
+    public async Task MoveOrCopy_AcrossDirectories_PreservesDestinationFileName(string method)
+    {
+        var (username, _) = await SeedDavUserAsync();
+        await EnsureClassPoolAsync();
+        var folderName = $"{PathPrefix}-{method}-docs";
+        var sourceName = $"{PathPrefix}-{method}-src.txt";
+        var targetName = $"{PathPrefix}-{method}-renamed.txt";
+        await PutDavFileAsync(username, sourceName, method);
+        var mkcol = await Client.SendAsync(CreateDavRequest(new HttpMethod("MKCOL"), $"/dav/{folderName}", username));
+        mkcol.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var request = CreateDavRequest(new HttpMethod(method), $"/dav/{sourceName}", username);
+        request.Headers.Add("Destination", $"/dav/{folderName}/{targetName}");
+        var response = await Client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var target = await Client.SendAsync(CreateDavRequest(HttpMethod.Get, $"/dav/{folderName}/{targetName}", username));
+        target.StatusCode.Should().Be(HttpStatusCode.OK, "跨目录操作必须保留 Destination 的文件名");
+        (await target.Content.ReadAsStringAsync()).Should().Be(method);
+        var wrongName = await Client.SendAsync(CreateDavRequest(HttpMethod.Get, $"/dav/{folderName}/{sourceName}", username));
+        wrongName.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Theory]
+    [InlineData("MOVE")]
+    [InlineData("COPY")]
+    public async Task MoveOrCopy_AcrossDirectories_WithOverwriteReplacesTarget(string method)
+    {
+        var (username, _) = await SeedDavUserAsync();
+        await EnsureClassPoolAsync();
+        var folderName = $"{PathPrefix}-{method}-overwrite-docs";
+        var sourceName = $"{PathPrefix}-{method}-overwrite-src.txt";
+        var targetName = $"{PathPrefix}-{method}-overwrite-dst.txt";
+        await PutDavFileAsync(username, sourceName, "new content");
+        await PutDavFileAsync(username, targetName, "old content");
+        var mkcol = await Client.SendAsync(CreateDavRequest(new HttpMethod("MKCOL"), $"/dav/{folderName}", username));
+        mkcol.StatusCode.Should().Be(HttpStatusCode.Created);
+        var moveOldTarget = CreateDavRequest(new HttpMethod("MOVE"), $"/dav/{targetName}", username);
+        moveOldTarget.Headers.Add("Destination", $"/dav/{folderName}/{targetName}");
+        (await Client.SendAsync(moveOldTarget)).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var request = CreateDavRequest(new HttpMethod(method), $"/dav/{sourceName}", username);
+        request.Headers.Add("Destination", $"/dav/{folderName}/{targetName}");
+        request.Headers.Add("Overwrite", "T");
+        var response = await Client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var target = await Client.SendAsync(CreateDavRequest(HttpMethod.Get, $"/dav/{folderName}/{targetName}", username));
+        (await target.Content.ReadAsStringAsync()).Should().Be("new content");
+    }
+
     [Fact]
     public async Task Put_ExceedingQuota_Returns507InsufficientStorage()
     {
@@ -324,7 +378,7 @@ public class WebDavEndpointTests : ApiTestBase, IDisposable
             var all = await users.GetAllAsync();
             var user = all.First(u => u.Username == username);
             user.SetQuota(1024);
-            users.UpdateAsync(user);
+            await users.UpdateAsync(user);
             await unitOfWork.SaveChangesAsync();
         }
 

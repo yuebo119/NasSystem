@@ -181,7 +181,7 @@ public class UserServiceTests
             .ReturnsAsync(1);
 
         // Act
-        var result = await _sut.CreateAsync(dto);
+        var result = await _sut.CreateAsync(dto, Guid.NewGuid(), UserRole.Admin);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
@@ -204,7 +204,7 @@ public class UserServiceTests
             .ReturnsAsync(true);
 
         // Act
-        var result = await _sut.CreateAsync(dto);
+        var result = await _sut.CreateAsync(dto, Guid.NewGuid(), UserRole.Admin);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -232,7 +232,7 @@ public class UserServiceTests
             .ReturnsAsync(true);
 
         // Act
-        var result = await _sut.CreateAsync(dto);
+        var result = await _sut.CreateAsync(dto, Guid.NewGuid(), UserRole.Admin);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -257,7 +257,7 @@ public class UserServiceTests
             .Returns(("hash", "salt"));
 
         // Act
-        var result = await _sut.CreateAsync(dto);
+        var result = await _sut.CreateAsync(dto, Guid.NewGuid(), UserRole.Admin);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
@@ -289,7 +289,7 @@ public class UserServiceTests
             .ReturnsAsync(false);
 
         // Act
-        var result = await _sut.UpdateAsync(userId, dto);
+        var result = await _sut.UpdateAsync(userId, dto, Guid.NewGuid(), UserRole.Admin);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
@@ -309,7 +309,7 @@ public class UserServiceTests
             .ReturnsAsync((User?)null);
 
         // Act
-        var result = await _sut.UpdateAsync(userId, dto);
+        var result = await _sut.UpdateAsync(userId, dto, Guid.NewGuid(), UserRole.Admin);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -331,7 +331,7 @@ public class UserServiceTests
             .ReturnsAsync(user);
 
         // Act
-        var result = await _sut.UpdateAsync(userId, dto);
+        var result = await _sut.UpdateAsync(userId, dto, Guid.NewGuid(), UserRole.Admin);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
@@ -353,7 +353,7 @@ public class UserServiceTests
             .ReturnsAsync(user);
 
         // Act
-        var result = await _sut.UpdateAsync(userId, dto);
+        var result = await _sut.UpdateAsync(userId, dto, Guid.NewGuid(), UserRole.Admin);
 
         // Assert
         result.IsSuccess.Should().BeTrue();

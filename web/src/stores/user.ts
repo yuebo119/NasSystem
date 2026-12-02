@@ -29,19 +29,19 @@ export const useUserStore = defineStore('user', () => {
     return false
   }
 
+  function clearSession() {
+    token.value = null
+    user.value = null
+    initialized.value = true
+    localStorage.removeItem('token')
+    void stopHubConnection()
+  }
+
   async function logout() {
     try {
       await userApi.logout()
     } finally {
-      token.value = null
-      user.value = null
-      initialized.value = true
-      localStorage.removeItem('token')
-      // 实时连接持有的令牌刚失效，没有存在意义：停掉并复位单例，下一个
-      // 登录重建。不 await——stop() 要和服务端走一轮关闭握手，而登出后
-      // 紧跟着 router.push('/login')，不该被这轮往返拖住（stop 内部已吞掉
-      // "连接已断开"的 reject，不会外泄成未处理拒绝）
-      void stopHubConnection()
+      clearSession()
     }
   }
 
@@ -70,10 +70,8 @@ export const useUserStore = defineStore('user', () => {
         return true
       }
     } catch {
-      // token 无效，清除
-      token.value = null
-      user.value = null
-      localStorage.removeItem('token')
+      // token 无效：同时停掉持有旧令牌的 SignalR 连接
+      clearSession()
     }
     initialized.value = true
     return false
@@ -96,6 +94,7 @@ export const useUserStore = defineStore('user', () => {
     login,
     logout,
     checkAuth,
+    clearSession,
     updateUser
   }
 })

@@ -8,6 +8,7 @@
 namespace NasSystem.Application.Files;
 
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using NasSystem.Application.Common;
 using NasSystem.Application.Files.Dtos;
 using NasSystem.Domain.Common;
@@ -30,6 +31,7 @@ public sealed partial class FileService
     {
         var result = new DeleteResultDto();
         var succeededPaths = new List<string>();
+        var pendingPhysicalDeletes = new List<PendingPhysicalDelete>();
 
         // S3：子树软删改单条 SQL 后的两类副作用收集。原实现由逐实体
         // UpdateAsync 经 UoW 跟踪自动完成（目录版本号递增、FileDeletedEvent
@@ -66,7 +68,7 @@ public sealed partial class FileService
 
             if (request.Permanent)
             {
-                if (await PermanentDeleteAsync(item, result, userId, cancellationToken))
+                if (await PermanentDeleteAsync(item, result, userId, pendingPhysicalDeletes, cancellationToken))
                     succeededPaths.Add(normalized);
             }
             else
@@ -89,7 +91,16 @@ public sealed partial class FileService
             }
         }
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            RollbackPhysicalDeletes(pendingPhysicalDeletes);
+            throw;
+        }
+        CommitPhysicalDeletes(pendingPhysicalDeletes);
 
         // S3 副作用（提交成功后执行，与 UoW 的 BumpDirectoryVersions 同时序）：
         // 缩略图缓存清理等价于原 FileDeletedEvent 逐实体分发；目录版本号递增
@@ -102,7 +113,7 @@ public sealed partial class FileService
         {
             DirectoryVersion.Bump(GetParentPath(path));
             // ITM-N25：只对成功项推送——失败项记录仍在，推送 Deleted 会误导订阅端
-            await NotifyChangedAsync(GetParentPath(path), FileChangeType.Deleted, path);
+            await NotifyChangedAsync(userId, GetParentPath(path), FileChangeType.Deleted, path);
         }
         return Result<DeleteResultDto>.Success(result);
     }
@@ -118,25 +129,38 @@ public sealed partial class FileService
     /// 快照成本从"元数据级"膨胀为"记录级"，超出保留策略的设计口径。
     /// 文件夹场景的防误删由默认软删除（回收站）承担。
     /// </remarks>
-    private async Task<bool> PermanentDeleteAsync(FileItem item, DeleteResultDto result, Guid userId, CancellationToken ct)
+    private async Task<bool> PermanentDeleteAsync(
+        FileItem item,
+        DeleteResultDto result,
+        Guid userId,
+        List<PendingPhysicalDelete> pendingPhysicalDeletes,
+        CancellationToken ct)
     {
+        PendingPhysicalDelete? stagedItem = null;
         try
         {
             if (item.ItemType == FileItemType.Folder)
             {
-                if (_fileSystemService.DirectoryExists(item.PhysicalPath))
-                    _fileSystemService.DeleteDirectory(item.PhysicalPath, true);
+                if (StagePhysicalDelete(item) is { } staged)
+                {
+                    stagedItem = staged;
+                    pendingPhysicalDeletes.Add(staged);
+                }
             }
             else if (_fileSystemService.FileExists(item.PhysicalPath))
             {
-                // 先快照后删除：顺序反了就成了给已删除的文件产版本（必然失败）
+                // 先快照后暂存：顺序反了就成了给已删除的文件产版本（必然失败）
                 var pool = await _storagePoolRepository.GetByIdAsync(item.StoragePoolId, ct);
                 if (pool is not null)
                 {
                     await _fileVersionService.CreateAutoVersionAsync(item, pool.MountPath, userId, ct);
                 }
 
-                _fileSystemService.DeleteFile(item.PhysicalPath);
+                if (StagePhysicalDelete(item) is { } staged)
+                {
+                    stagedItem = staged;
+                    pendingPhysicalDeletes.Add(staged);
+                }
             }
 
             var descendants = await _fileRepository.GetDescendantsAsync(item.Id, ct);
@@ -147,10 +171,81 @@ public sealed partial class FileService
             result.DeletedCount++;
             return true;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException)
         {
+            if (stagedItem is not null)
+            {
+                RollbackPhysicalDeletes([stagedItem]);
+                pendingPhysicalDeletes.Remove(stagedItem);
+            }
+            throw;
+        }
+        catch (Exception ex)
+        {
+            if (stagedItem is not null)
+            {
+                RollbackPhysicalDeletes([stagedItem]);
+                pendingPhysicalDeletes.Remove(stagedItem);
+            }
             result.FailedItems.Add($"{item.Name}: 物理删除失败，已保留记录（{ex.Message}）");
             return false;
+        }
+    }
+
+    private sealed record PendingPhysicalDelete(string OriginalPath, string StagedPath, bool IsDirectory);
+
+    /// <summary>
+    /// 把待删内容移到同卷暂存位再提交数据库。名称沿用扫描已忽略的 .uploading-
+    /// 标记，进程崩溃后不会被扫描误入库；提交成功才物理清理，失败则移回。
+    /// </summary>
+    private PendingPhysicalDelete? StagePhysicalDelete(FileItem item)
+    {
+        var isDirectory = item.ItemType == FileItemType.Folder;
+        if (isDirectory ? !_fileSystemService.DirectoryExists(item.PhysicalPath) : !_fileSystemService.FileExists(item.PhysicalPath))
+            return null;
+
+        var stagedPath = item.PhysicalPath + ".uploading-delete-" + Guid.NewGuid().ToString("N");
+        if (isDirectory)
+            _fileSystemService.Move(item.PhysicalPath, stagedPath);
+        else
+            _fileSystemService.MoveFile(item.PhysicalPath, stagedPath, overwrite: false);
+        return new PendingPhysicalDelete(item.PhysicalPath, stagedPath, isDirectory);
+    }
+
+    private void RollbackPhysicalDeletes(List<PendingPhysicalDelete> pending)
+    {
+        foreach (var item in pending.AsEnumerable().Reverse())
+        {
+            try
+            {
+                if (item.IsDirectory)
+                    _fileSystemService.Move(item.StagedPath, item.OriginalPath);
+                else
+                    _fileSystemService.MoveFile(item.StagedPath, item.OriginalPath, overwrite: false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "删除回滚失败，内容保留在暂存位: {StagedPath}", item.StagedPath);
+            }
+        }
+    }
+
+    private void CommitPhysicalDeletes(List<PendingPhysicalDelete> pending)
+    {
+        foreach (var item in pending)
+        {
+            try
+            {
+                if (item.IsDirectory)
+                    _fileSystemService.DeleteDirectory(item.StagedPath, true);
+                else
+                    _fileSystemService.DeleteFile(item.StagedPath);
+            }
+            catch (Exception ex)
+            {
+                // 数据库已提交，不能再假装文件仍在；保留暂存内容并记录恢复位置
+                _logger.LogError(ex, "数据库已删除但暂存内容清理失败，可人工恢复: {StagedPath}", item.StagedPath);
+            }
         }
     }
 
@@ -171,6 +266,8 @@ public sealed partial class FileService
         // 多用户隔离：非本人的回收站记录按不存在处理（恢复是写路径）
         if (item is null || item.OwnerId != userId)
             return Result<FileItemDto>.Failure(FileErrors.NotFoundById(fileId));
+        if (await IsPathProtectedAsync(item.Path, cancellationToken))
+            return Result<FileItemDto>.Failure(ProtectedError(item.Path));
 
         // 内存实体同步恢复态：持久化走下面的批量 SQL（不经过实体），
         // 但响应 DTO 由实体映射，不同步则 IsDeleted/UpdatedAt 与库内不一致
@@ -207,31 +304,69 @@ public sealed partial class FileService
     {
         var result = new DeleteResultDto();
         var deletedItems = await _fileRepository.GetDeletedItemsAsync(ownerId: userId, cancellationToken: cancellationToken);
+        var pendingPhysicalDeletes = new List<PendingPhysicalDelete>();
 
-        // 按路径倒序处理：父路径是子路径的前缀，倒序保证子先于父删。
-        // 软删一个文件夹时整棵子树打同一 DeletedAt（SoftDeleteSubtreeAsync），
-        // 按 DeletedAt 排序父子次序不定，父先删即撞子的 ParentId 外键
-        // RESTRICT，该条进 FailedItems、子树留孤儿（2026-10-19 审计实证）
-        foreach (var item in deletedItems.OrderByDescending(i => i.Path, StringComparer.Ordinal))
+        // 只暂存回收站顶层条目：整棵子树由一次 Move 与后续级联记录删除处理，
+        // 避免先移子项再移父项时暂存路径被父目录一起搬走。
+        var roots = deletedItems.Where(item => !deletedItems.Any(other =>
+                other.Id != item.Id
+                && item.Path.StartsWith(other.Path.TrimEnd('/') + "/", StringComparison.Ordinal)))
+            .OrderByDescending(i => i.Path, StringComparer.Ordinal)
+            .ToList();
+
+        foreach (var item in roots)
         {
+            PendingPhysicalDelete? stagedItem = null;
             try
             {
-                if (_fileSystemService.FileExists(item.PhysicalPath))
-                    _fileSystemService.DeleteFile(item.PhysicalPath);
-                else if (_fileSystemService.DirectoryExists(item.PhysicalPath))
-                    _fileSystemService.DeleteDirectory(item.PhysicalPath, true);
+                if (await IsPathProtectedAsync(item.Path, cancellationToken))
+                {
+                    result.FailedItems.Add($"{item.Name}: 目录处于只读保护状态，未删除");
+                    continue;
+                }
+                if (StagePhysicalDelete(item) is { } staged)
+                {
+                    stagedItem = staged;
+                    pendingPhysicalDeletes.Add(staged);
+                }
 
+                var descendants = await _fileRepository.GetDescendantsAsync(item.Id, cancellationToken);
+                if (descendants.Count > 0)
+                    await _fileRepository.DeleteRangeAsync(descendants, cancellationToken);
                 await _fileRepository.DeleteAsync(item, cancellationToken);
-                result.DeletedCount++;
+                result.DeletedCount += descendants.Count + 1;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (OperationCanceledException)
             {
+                if (stagedItem is not null)
+                {
+                    RollbackPhysicalDeletes([stagedItem]);
+                    pendingPhysicalDeletes.Remove(stagedItem);
+                }
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (stagedItem is not null)
+                {
+                    RollbackPhysicalDeletes([stagedItem]);
+                    pendingPhysicalDeletes.Remove(stagedItem);
+                }
                 // 单个锁定文件不阻塞整批清理（ITM-N14）
                 result.FailedItems.Add($"{item.Name}: 清理失败（{ex.Message}）");
             }
         }
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            RollbackPhysicalDeletes(pendingPhysicalDeletes);
+            throw;
+        }
+        CommitPhysicalDeletes(pendingPhysicalDeletes);
         return Result<DeleteResultDto>.Success(result);
     }
 

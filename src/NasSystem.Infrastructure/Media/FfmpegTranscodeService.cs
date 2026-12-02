@@ -66,10 +66,10 @@ public sealed class FfmpegTranscodeService : ITranscodeService
     /// <summary>媒体探测缓存：物理路径 → （结果， 探测时间）</summary>
     // 元组字段名不叫 Result：门禁 NAS-G7 的 .Result 正则无法区分元组字段与
     // Task.Result，曾把这里误报成同步阻塞异步（2026-10-22 审计实测）
-    private readonly Dictionary<string, (MediaProbeResult Probe, DateTime At)> _probeCache = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (MediaProbeResult Probe, DateTime At)> _probeCache = new();
 
     /// <summary>硬件编码探测缓存：编码器名 → （可用， 探测时间）</summary>
-    private readonly Dictionary<string, (bool Usable, DateTime At)> _encoderCache = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (bool Usable, DateTime At)> _encoderCache = new();
 
     public FfmpegTranscodeService(
         TranscodeOptions options,

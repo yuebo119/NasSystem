@@ -12,7 +12,7 @@ namespace NasSystem.Application.Notifications;
 public interface IHubNotificationService
 {
     /// <summary>通知文件变更（推送到父目录订阅组）</summary>
-    Task NotifyFileChangedAsync(string path, FileChangeType changeType, object? data = null);
+    Task NotifyFileChangedAsync(Guid userId, string path, FileChangeType changeType, object? data = null);
 }
 
 /// <summary>

@@ -91,6 +91,66 @@ public class UploadEndpointTests : ApiTestBase, IDisposable
         Directory.GetFiles(ClassUploadRoot, "*.uploading-*").Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("../")]
+    [InlineData("..\\")]
+    public async Task Upload_WithPathTraversalName_RejectsBeforeWritingOutsidePool(string traversal)
+    {
+        var token = await GetAuthTokenAsync("uploadescape" + Guid.NewGuid().ToString("N")[..6]);
+        SetAuthToken(token);
+        await EnsureClassPoolAsync();
+
+        var maliciousName = $"{traversal}{PathPrefix}-escape.txt";
+        var escapedTarget = Path.GetFullPath(Path.Combine(ClassUploadRoot, maliciousName));
+        await File.WriteAllTextAsync(escapedTarget, "original");
+        try
+        {
+            // 原始报文绕过 HttpClient 对 filename 的规范化，保留服务端收到的真实攻击输入
+            const string boundary = "nas-upload-boundary";
+            var body = $"--{boundary}\r\nContent-Disposition: form-data; name=\"path\"\r\n\r\n/\r\n" +
+                $"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{maliciousName}\"\r\n" +
+                "Content-Type: text/plain\r\n\r\noverwritten\r\n" +
+                $"--{boundary}--\r\n";
+            using var content = new StringContent(body, Encoding.UTF8, "multipart/form-data");
+            content.Headers.ContentType!.Parameters.Add(new NameValueHeaderValue("boundary", boundary));
+
+            var response = await Client.PostAsync("/api/v1/files/upload", content);
+
+            response.StatusCode.Should().Be(HttpStatusCode.BadRequest, "名称穿越必须在任何 IO 前被拒绝");
+            (await File.ReadAllTextAsync(escapedTarget)).Should().Be("original", "池外文件不得被覆盖");
+            Directory.GetFiles(ClassUploadRoot, "*.uploading-*").Should().BeEmpty();
+        }
+        finally
+        {
+            File.Delete(escapedTarget);
+        }
+    }
+
+    [Theory]
+    [InlineData("../escape")]
+    [InlineData("..\\escape")]
+    public async Task CreateFolder_WithPathTraversalName_RejectsBeforeCreatingOutsidePool(string maliciousName)
+    {
+        var token = await GetAuthTokenAsync("foldescape" + Guid.NewGuid().ToString("N")[..6]);
+        SetAuthToken(token);
+        await EnsureClassPoolAsync();
+
+        var escapedTarget = Path.GetFullPath(Path.Combine(ClassUploadRoot, "..", maliciousName));
+        try
+        {
+            var response = await Client.PostAsJsonAsync("/api/v1/files/folder",
+                new { parentPath = "/", name = maliciousName });
+
+            response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            Directory.Exists(escapedTarget).Should().BeFalse("不得在存储池外创建目录");
+        }
+        finally
+        {
+            if (Directory.Exists(escapedTarget))
+                Directory.Delete(escapedTarget);
+        }
+    }
+
     [Fact]
     public async Task Upload_WithoutFilePart_ReturnsBadRequest()
     {

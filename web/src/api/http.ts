@@ -4,7 +4,7 @@ import type { ApiResponse } from '@/types'
 import { ElMessage } from 'element-plus'
 import router from '@/router'
 import i18n from '@/locales'
-import { stopHubConnection } from '@/utils/signalr'
+import { useUserStore } from '@/stores/user'
 
 // 自定义请求配置：401 时跳过拦截器的自动跳登录。供会话校验类请求
 // （/users/me）使用——它们的 401 由 store 与路由守卫自行处理
@@ -109,14 +109,12 @@ http.interceptors.response.use(
         // 的访客带过期令牌时，checkAuth 的 401 会经这里把人弹去登录页，
         // 分享页永远加载不出来，且丢失原目标地址（E2E 走查实证）
         if (!error.config?.skipAuthRedirect) {
-          // 未授权，清除登录状态并跳转登录页
-          localStorage.removeItem('token')
-          router.push({ name: 'Login' })
+          // 统一清空 Pinia 与本地令牌，避免守卫仍认为已登录而形成 401 循环
+          useUserStore().clearSession()
+          if (router.currentRoute?.value.name !== 'Login') {
+            void router.push({ name: 'Login' })
+          }
           ElMessage.error(t('error.sessionExpired'))
-          // 实时连接持有的令牌已失效：停掉并复位单例，重新登录后重建。
-          // 拦截器是同步路径，fire-and-forget；stopHubConnection 内部已吞掉
-          // "连接已断开"的 reject，不会外泄成未处理拒绝
-          void stopHubConnection()
         }
       } else {
         switch (status) {

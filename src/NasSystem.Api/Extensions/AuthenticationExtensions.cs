@@ -5,11 +5,14 @@
 
 namespace NasSystem.Api.Extensions;
 
+using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using NasSystem.Application.Common;
+using NasSystem.Domain.Repositories;
+using NasSystem.Infrastructure.Services;
 
 /// <summary>
 /// 认证配置扩展方法
@@ -112,6 +115,32 @@ public static class AuthenticationExtensions
                     }
 
                     return Task.CompletedTask;
+                },
+                OnTokenValidated = async context =>
+                {
+                    var principal = context.Principal;
+                    var idClaim = principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                    var versionClaim = principal?.FindFirst(JwtService.TokenVersionClaim)?.Value;
+                    if (!Guid.TryParse(idClaim, out var userId) || !int.TryParse(versionClaim, out var tokenVersion))
+                    {
+                        context.Fail("令牌缺少用户或会话版本");
+                        return;
+                    }
+
+                    var users = context.HttpContext.RequestServices.GetRequiredService<IUserRepository>();
+                    var user = await users.GetByIdAsync(userId, context.HttpContext.RequestAborted);
+                    if (user is null || !user.IsEnabled || user.TokenVersion != tokenVersion)
+                    {
+                        context.Fail("用户已禁用、删除或会话已撤销");
+                        return;
+                    }
+
+                    // 角色以数据库当前值为准，避免降权后旧令牌继续通过 RequireAdmin
+                    var identity = (ClaimsIdentity)principal!.Identity!;
+                    var existingRole = identity.FindFirst(ClaimTypes.Role);
+                    if (existingRole is not null)
+                        identity.RemoveClaim(existingRole);
+                    identity.AddClaim(new Claim(ClaimTypes.Role, user.Role.ToString()));
                 },
                 OnAuthenticationFailed = context =>
                 {

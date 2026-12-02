@@ -76,7 +76,8 @@ public sealed class FileVersionServiceOrphanTests
             versionStore,
             dateTime.Object,
             config.Object,
-            new Mock<IHubNotificationService>().Object);
+            new Mock<IHubNotificationService>().Object,
+            new Mock<NasSystem.Application.ProtectedDirectories.IProtectedDirectoryService>().Object);
 
         var item = FileItem.CreateFile(
             name: "report.pdf", path: "/report.pdf", physicalPath: "/mnt/pool/report.pdf",

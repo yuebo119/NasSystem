@@ -276,7 +276,7 @@ public static class FileEndpoints
                 // MultipartSection.Headers 是 Dictionary<string, StringValues>，
                 // 没有强类型的 ContentType 访问器
                 section.Headers.TryGetValue("Content-Type", out var contentTypeValue);
-                contentType = contentTypeValue.ToString();
+                contentType = contentTypeValue;
 
                 var metadata = new UploadFileMetadata
                 {

@@ -507,9 +507,23 @@ public sealed class FileShareService(
         if (recorded.IsFailure)
             return Result<ShareDownloadTarget>.Failure(recorded.Error);
 
+        // 物理目录同时保留软删文件与他人重建同名路径的内容，不能直接枚举。
+        // 只把当前分享属主的活动文件交给压缩层，条目名相对分享根目录。
+        var descendants = await fileItemRepository.GetDescendantsAsync(folder.Id, cancellationToken);
+        var entries = descendants
+            .Where(item => !item.IsDeleted && item.OwnerId == folder.OwnerId && item.ItemType == FileItemType.File)
+            .Select(item => new ShareZipEntry(
+                item.PhysicalPath,
+                Path.GetRelativePath(folder.PhysicalPath, item.PhysicalPath)
+                    .Replace(Path.DirectorySeparatorChar, '/')
+                    .Replace(Path.AltDirectorySeparatorChar, '/')))
+            .OrderBy(entry => entry.EntryName, StringComparer.Ordinal)
+            .ToList();
+
         return Result<ShareDownloadTarget>.Success(new ShareDownloadTarget
         {
             ZipDirectory = folder.PhysicalPath,
+            ZipEntries = entries,
             FileName = $"{folder.Name}.zip",
             ContentType = "application/zip"
         });

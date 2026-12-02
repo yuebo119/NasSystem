@@ -11,6 +11,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
+import { createPinia, setActivePinia } from 'pinia'
+import { useUserStore } from '@/stores/user'
 
 vi.mock('element-plus', () => ({
   ElMessage: { error: vi.fn() }
@@ -80,6 +82,7 @@ describe('http 请求拦截器', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
+    setActivePinia(createPinia())
     lastConfig = undefined
   })
 
@@ -109,6 +112,7 @@ describe('http 响应拦截器', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
+    setActivePinia(createPinia())
     lastConfig = undefined
   })
 
@@ -135,6 +139,20 @@ describe('http 响应拦截器', () => {
     expect(localStorage.getItem('token')).toBeNull()
     expect(routerPush).toHaveBeenCalledWith({ name: 'Login' })
     expect(mockMessage).toHaveBeenCalledWith('登录已过期，请重新登录')
+  })
+
+  it('401 同步清空 Pinia 会话，避免登录页重定向循环', async () => {
+    const store = useUserStore()
+    store.token = 'tok-abc'
+    store.user = { id: 'u1', username: 'u1', role: 'User', isEnabled: true, usedBytes: 0, createdAt: '' }
+    localStorage.setItem('token', 'tok-abc')
+    rejectWith(401)
+
+    await expect(http.get('/users/me')).rejects.toThrow()
+
+    expect(store.token).toBeNull()
+    expect(store.user).toBeNull()
+    expect(store.isAuthenticated).toBe(false)
   })
 
   it('401 带 skipAuthRedirect 时不清 token 不跳转（会话校验类请求）', async () => {

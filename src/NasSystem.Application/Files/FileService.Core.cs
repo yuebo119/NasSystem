@@ -163,8 +163,8 @@ public sealed partial class FileService : IFileBrowseService, IFileTransferServi
     }
 
     /// <summary>操作成功后向父目录订阅组推送变更（SignalR 实时刷新闭环）</summary>
-    private Task NotifyChangedAsync(string parentPath, FileChangeType changeType, string path) =>
-        _notifier.NotifyFileChangedAsync(parentPath, changeType, new { path });
+    private Task NotifyChangedAsync(Guid userId, string parentPath, FileChangeType changeType, string path) =>
+        _notifier.NotifyFileChangedAsync(userId, parentPath, changeType, new { path });
 
     /// <summary>
     /// 获取默认存储池的 Id 与挂载点，缺失时统一返回 PoolNotFound 失败。
@@ -290,8 +290,17 @@ public sealed partial class FileService : IFileBrowseService, IFileTransferServi
 
     private string GetPhysicalPath(string virtualPath, string poolMountPath)
     {
+        var root = Path.GetFullPath(poolMountPath);
         var relativePath = virtualPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
-        return Path.Combine(poolMountPath, relativePath);
+        var fullPath = Path.GetFullPath(Path.Combine(root, relativePath));
+        var relative = Path.GetRelativePath(root, fullPath);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, comparison)
+            || Path.IsPathRooted(relative))
+        {
+            throw new ArgumentException("目标路径必须位于存储池内", nameof(virtualPath));
+        }
+        return fullPath;
     }
 
     private static List<BreadcrumbDto> BuildBreadcrumbs(string path)

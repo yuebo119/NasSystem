@@ -84,6 +84,7 @@ public sealed record RenameItemRequest
 {
     public required string Path { get; init; }
     public required string NewName { get; init; }
+    public bool Overwrite { get; init; }
 }
 
 /// <summary>
@@ -93,6 +94,12 @@ public sealed record MoveOrCopyRequest
 {
     public required IReadOnlyList<string> SourcePaths { get; init; }
     public required string DestinationPath { get; init; }
+
+    /// <summary>单源操作的完整目标名称；为空时沿用源名称，复制时自动避重。</summary>
+    public string? DestinationName { get; init; }
+
+    /// <summary>单源文件操作是否允许替换已有目标；文件夹替换仍按冲突拒绝。</summary>
+    public bool OverwriteDestination { get; init; }
 }
 
 /// <summary>

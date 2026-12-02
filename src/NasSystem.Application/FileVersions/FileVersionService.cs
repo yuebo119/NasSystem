@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using NasSystem.Application.Configuration;
 using NasSystem.Application.Files;
 using NasSystem.Application.Notifications;
+using NasSystem.Application.ProtectedDirectories;
 using NasSystem.Domain.Common;
 using NasSystem.Domain.Entities;
 using NasSystem.Domain.Repositories;
@@ -29,6 +30,7 @@ public class FileVersionService : IFileVersionService
     private readonly IDateTimeProvider _dateTime;
     private readonly ISystemConfigService _configService;
     private readonly IHubNotificationService _notifier;
+    private readonly IProtectedDirectoryService _protectedDirectoryService;
 
     public FileVersionService(
         IFileVersionRepository versionRepository,
@@ -39,7 +41,8 @@ public class FileVersionService : IFileVersionService
         FileVersionStore versionStore,
         IDateTimeProvider dateTime,
         ISystemConfigService configService,
-        IHubNotificationService notifier)
+        IHubNotificationService notifier,
+        IProtectedDirectoryService protectedDirectoryService)
     {
         _versionRepository = versionRepository;
         _fileItemRepository = fileItemRepository;
@@ -50,6 +53,7 @@ public class FileVersionService : IFileVersionService
         _dateTime = dateTime;
         _configService = configService;
         _notifier = notifier;
+        _protectedDirectoryService = protectedDirectoryService;
     }
 
     /// <inheritdoc />
@@ -318,6 +322,13 @@ public class FileVersionService : IFileVersionService
                 new Error("FileVersion.StorageNotFound", "版本文件已丢失"));
         }
 
+        var targetItem = await _fileItemRepository.GetByIdAsync(fileItemId, cancellationToken);
+        if (targetItem is not null && await _protectedDirectoryService.IsProtectedAsync(targetItem.Path, cancellationToken))
+        {
+            return Result<FileVersionDto>.Failure(
+                new Error("File.ProtectedForbidden", $"目录处于只读保护状态，禁止恢复版本: {targetItem.Path}"));
+        }
+
         // 获取当前版本并标记为旧版本
         var currentVersion = await _versionRepository.GetCurrentVersionAsync(
             fileItemId, cancellationToken);
@@ -379,7 +390,7 @@ public class FileVersionService : IFileVersionService
             // 版本记录本身没有哈希时清空，留着旧值等于库盘错位
             fileItem.UpdateSize(version.FileSize);
             fileItem.UpdateHash(version.FileHash);
-            _fileItemRepository.UpdateAsync(fileItem, cancellationToken);
+            await _fileItemRepository.UpdateAsync(fileItem, cancellationToken);
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -390,7 +401,7 @@ public class FileVersionService : IFileVersionService
         {
             var parentPath = DirectoryVersion.GetParentDirectory(fileItem.Path);
             if (parentPath is not null)
-                await _notifier.NotifyFileChangedAsync(parentPath, FileChangeType.Modified, new { path = fileItem.Path });
+                await _notifier.NotifyFileChangedAsync(userId, parentPath, FileChangeType.Modified, new { path = fileItem.Path });
         }
 
         _logger.LogInformation(

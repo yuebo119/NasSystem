@@ -8,6 +8,7 @@ namespace NasSystem.Api.Endpoints;
 using System.IO.Compression;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Net.Http.Headers;
+using NasSystem.Application.FileShares;
 
 /// <summary>
 /// 把物理目录边扫边压缩直接写入 HTTP 响应体的 IResult。
@@ -29,11 +30,13 @@ internal sealed class ZipDirectoryResult : IResult
 
     private readonly string _directory;
     private readonly string _fileName;
+    private readonly IReadOnlyList<ShareZipEntry>? _entries;
 
-    public ZipDirectoryResult(string directory, string fileName)
+    public ZipDirectoryResult(string directory, string fileName, IReadOnlyList<ShareZipEntry>? entries = null)
     {
         _directory = directory;
         _fileName = fileName;
+        _entries = entries;
     }
 
     public async Task ExecuteAsync(HttpContext httpContext)
@@ -52,7 +55,18 @@ internal sealed class ZipDirectoryResult : IResult
         var budget = new ZipBudget();
         try
         {
-            await AddDirectoryToZipAsync(archive, _directory, entryPrefix: "", budget, httpContext.RequestAborted);
+            if (_entries is null)
+            {
+                await AddDirectoryToZipAsync(archive, _directory, entryPrefix: "", budget, httpContext.RequestAborted);
+            }
+            else
+            {
+                foreach (var entry in _entries)
+                {
+                    httpContext.RequestAborted.ThrowIfCancellationRequested();
+                    await AddFileToZipAsync(archive, entry, budget, httpContext.RequestAborted);
+                }
+            }
         }
         catch (ZipBudgetExceededException)
         {
@@ -74,6 +88,26 @@ internal sealed class ZipDirectoryResult : IResult
 
     private sealed class ZipBudgetExceededException : Exception;
 
+    private static async Task AddFileToZipAsync(
+        ZipArchive archive,
+        ShareZipEntry source,
+        ZipBudget budget,
+        CancellationToken cancellationToken)
+    {
+        if (++budget.Entries > MaxEntries)
+            throw new ZipBudgetExceededException();
+
+        var entry = archive.CreateEntry(source.EntryName, CompressionLevel.Fastest);
+        await using var entryStream = entry.Open();
+        await using var fileStream = new FileStream(
+            source.PhysicalPath, FileMode.Open, FileAccess.Read, FileShare.Read,
+            BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        budget.TotalBytes += fileStream.Length;
+        if (budget.TotalBytes > MaxTotalBytes)
+            throw new ZipBudgetExceededException();
+        await fileStream.CopyToAsync(entryStream, BufferSize, cancellationToken);
+    }
+
     private static async Task AddDirectoryToZipAsync(
         ZipArchive archive,
         string sourceDir,
@@ -87,23 +121,9 @@ internal sealed class ZipDirectoryResult : IResult
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (++budget.Entries > MaxEntries)
-                throw new ZipBudgetExceededException();
-
             var fileName = Path.GetFileName(filePath);
             var entryName = string.IsNullOrEmpty(entryPrefix) ? fileName : $"{entryPrefix}/{fileName}";
-
-            var entry = archive.CreateEntry(entryName, CompressionLevel.Fastest);
-            // await using：条目流 dispose 时 flush deflate 缓冲也必须走异步
-            // Write（同步写被 Kestrel 禁同步 IO 策略拒绝）
-            await using var entryStream = entry.Open();
-            await using var fileStream = new FileStream(
-                filePath, FileMode.Open, FileAccess.Read, FileShare.Read,
-                BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            budget.TotalBytes += fileStream.Length;
-            if (budget.TotalBytes > MaxTotalBytes)
-                throw new ZipBudgetExceededException();
-            await fileStream.CopyToAsync(entryStream, BufferSize, cancellationToken);
+            await AddFileToZipAsync(archive, new ShareZipEntry(filePath, entryName), budget, cancellationToken);
         }
 
         foreach (var subDir in SafeFileEnumeration.EnumerateDirectories(sourceDir))

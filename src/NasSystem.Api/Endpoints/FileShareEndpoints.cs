@@ -236,7 +236,7 @@ public static class FileShareEndpoints
         var target = result.Value;
         return target.Stream is not null
             ? Results.File(target.Stream, target.ContentType, target.FileName, enableRangeProcessing: true)
-            : new ZipDirectoryResult(target.ZipDirectory!, target.FileName);
+            : new ZipDirectoryResult(target.ZipDirectory!, target.FileName, target.ZipEntries);
     }
 
     private static async Task<IResult> DownloadShareFile(
