@@ -700,7 +700,7 @@ public sealed class FileShareService(
         };
     }
 
-    private FileShareDto MapToDto(FileShare share, FileItem fileItem, string baseUrl)
+    private static FileShareDto MapToDto(FileShare share, FileItem fileItem, string baseUrl)
     {
         // 创建者显示名优先用 Include 的导航属性；缺失（老数据/未 Include 路径）时回落查库
         string? creatorName = null;

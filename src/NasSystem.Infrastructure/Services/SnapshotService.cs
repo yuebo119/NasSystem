@@ -175,7 +175,7 @@ public sealed class SnapshotService(
         return oldest.Count;
     }
 
-    private Task SaveChangesAsync(CancellationToken cancellationToken) =>
+    private Task<int> SaveChangesAsync(CancellationToken cancellationToken) =>
         unitOfWork.SaveChangesAsync(cancellationToken);
 
     private static SnapshotDto ToDto(DirectorySnapshot s) => new(

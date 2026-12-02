@@ -40,7 +40,8 @@ public sealed class FileOcrText : Entity
     /// 还是排队异步，决策需要这个数</summary>
     public int ElapsedMs { get; private set; }
 
-    public DateTime CreatedAt { get; private set; }
+    /// <summary>识别时间。基类为可空，本表每行必有值，用非空形态隐藏</summary>
+    public new DateTime CreatedAt { get; private set; }
 
     public static FileOcrText Create(
         Guid fileItemId,

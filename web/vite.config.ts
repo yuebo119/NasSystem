@@ -43,6 +43,10 @@ export default defineConfig({
   build: {
     outDir: '../src/NasSystem.Api/wwwroot',
     emptyOutDir: true,
+    // 实测：element-plus 主块 653KB（首屏所有页面共用，已把 table-v2 单独拆出），
+    // hls.js 578KB（仅媒体页动态导入，不进入口）。默认 500KB 阈值对这两个
+    // 已按需拆分的库只是噪声；700KB 留出余量，超过才需要重新评估拆分。
+    chunkSizeWarningLimit: 700,
     rollupOptions: {
       output: {
         // vite 8（Rolldown）起 manualChunks 对象字面量形式不再入类型，改函数形式；

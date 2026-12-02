@@ -5,6 +5,8 @@
 
 namespace NasSystem.Application.Media;
 
+using System.Globalization;
+
 /// <summary>码率阶梯的一档</summary>
 /// <param name="Height">该档高度（宽度按比例取偶数）</param>
 /// <param name="MaxBitrateKbps">该档视频码率上限（ABR 车道的带宽承诺）</param>
@@ -82,15 +84,14 @@ public static class MediaProbeParser
         foreach (var line in stderr.Split('\n'))
         {
             // 形如：Stream #0:0(und): Video: h264 (High), yuv420p, 1920x1080 [SAR...]
-            var videoIdx = line.IndexOf(": Video:", StringComparison.Ordinal);
-            if (videoIdx >= 0)
+            if (line.Contains(": Video:", StringComparison.Ordinal))
             {
                 var match = System.Text.RegularExpressions.Regex.Match(
                     line, @"(\d{2,5})x(\d{2,5})", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1));
                 if (match.Success)
                 {
-                    width = int.Parse(match.Groups[1].Value);
-                    height = int.Parse(match.Groups[2].Value);
+                    width = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+                    height = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
                 }
             }
         }

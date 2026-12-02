@@ -28,14 +28,14 @@ public sealed class UserService(
     IOptions<JwtSettings> jwtSettings,
     NasSystem.Domain.Services.IDateTimeProvider dateTime) : IUserService
 {
-    public async Task<Result<UserDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<Result<UserDto>> GetByIdAsync(Guid userId, CancellationToken cancellationToken = default)
     {
-        var user = await userRepository.GetByIdAsync(id, cancellationToken);
+        var user = await userRepository.GetByIdAsync(userId, cancellationToken);
         if (user is null)
-            return Result<UserDto>.Failure(UserErrors.NotFound(id));
+            return Result<UserDto>.Failure(UserErrors.NotFound(userId));
 
         // 已用空间取实时聚合：User.UsedBytes 字段没有生产维护者，直接映射永远是 0
-        var usedBytes = await fileItemRepository.CalculateUserUsedSpaceAsync(id, cancellationToken);
+        var usedBytes = await fileItemRepository.CalculateUserUsedSpaceAsync(userId, cancellationToken);
         return Result<UserDto>.Success(MapToDto(user, usedBytes));
     }
 
@@ -87,43 +87,43 @@ public sealed class UserService(
     }
 
     public async Task<Result<UserDto>> CreateAsync(
-        CreateUserDto dto,
+        CreateUserDto request,
         Guid actorUserId,
         UserRole actorRole,
         CancellationToken cancellationToken = default)
     {
         // 检查用户名是否已存在
-        if (await userRepository.UsernameExistsAsync(dto.Username, cancellationToken))
-            return Result<UserDto>.Failure(UserErrors.UsernameExists(dto.Username));
+        if (await userRepository.UsernameExistsAsync(request.Username, cancellationToken))
+            return Result<UserDto>.Failure(UserErrors.UsernameExists(request.Username));
 
         // 检查邮箱是否已存在
-        if (!string.IsNullOrEmpty(dto.Email) && await userRepository.EmailExistsAsync(dto.Email, cancellationToken))
-            return Result<UserDto>.Failure(UserErrors.EmailExists(dto.Email));
+        if (!string.IsNullOrEmpty(request.Email) && await userRepository.EmailExistsAsync(request.Email, cancellationToken))
+            return Result<UserDto>.Failure(UserErrors.EmailExists(request.Email));
 
         // 哈希密码
-        var (hash, salt) = passwordHasher.HashPassword(dto.Password);
+        var (hash, salt) = passwordHasher.HashPassword(request.Password);
 
         // 解析角色
-        var role = Enum.TryParse<UserRole>(dto.Role, ignoreCase: true, out var parsedRole) ? parsedRole : UserRole.User;
+        var role = Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var parsedRole) ? parsedRole : UserRole.User;
         if (!CanManageSuperAdmin(actorUserId, actorRole) && role == UserRole.SuperAdmin)
             return Result<UserDto>.Failure(Error.Forbidden("只有超级管理员可以创建超级管理员"));
 
         // 创建用户
         var user = User.Create(
-            username: dto.Username,
+            username: request.Username,
             passwordHash: hash,
             passwordSalt: salt,
             role: role,
-            displayName: dto.DisplayName,
-            email: dto.Email);
+            displayName: request.DisplayName,
+            email: request.Email);
 
         // 设置配额
-        if (dto.QuotaBytes.HasValue)
-            user.SetQuota(dto.QuotaBytes.Value);
+        if (request.QuotaBytes.HasValue)
+            user.SetQuota(request.QuotaBytes.Value);
 
         await userRepository.AddAsync(user, cancellationToken);
         // ITM-N7：并发创建同名用户由 Users.Username 唯一索引兜底
-        var saved = await SaveChangesWithUniqueGuardAsync(UserErrors.UsernameExists(dto.Username), cancellationToken);
+        var saved = await SaveChangesWithUniqueGuardAsync(UserErrors.UsernameExists(request.Username), cancellationToken);
         if (saved.IsFailure)
             return Result<UserDto>.Failure(saved.Error);
 
@@ -131,17 +131,17 @@ public sealed class UserService(
     }
 
     public async Task<Result<UserDto>> UpdateAsync(
-        Guid id,
-        UpdateUserDto dto,
+        Guid userId,
+        UpdateUserDto request,
         Guid actorUserId,
         UserRole actorRole,
         CancellationToken cancellationToken = default)
     {
-        var user = await userRepository.GetByIdAsync(id, cancellationToken);
+        var user = await userRepository.GetByIdAsync(userId, cancellationToken);
         if (user is null)
-            return Result<UserDto>.Failure(UserErrors.NotFound(id));
+            return Result<UserDto>.Failure(UserErrors.NotFound(userId));
 
-        var requestsSuperAdmin = Enum.TryParse<UserRole>(dto.Role, ignoreCase: true, out var requestedRole)
+        var requestsSuperAdmin = Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var requestedRole)
             && requestedRole == UserRole.SuperAdmin;
         if (!CanManageSuperAdmin(actorUserId, actorRole)
             && (user.Role == UserRole.SuperAdmin || requestsSuperAdmin))
@@ -150,30 +150,30 @@ public sealed class UserService(
         }
 
         // 更新显示名称和邮箱
-        if (dto.DisplayName != null || dto.Email != null)
+        if (request.DisplayName != null || request.Email != null)
         {
             // 检查邮箱唯一性
-            if (dto.Email != null && dto.Email != user.Email)
+            if (request.Email != null && request.Email != user.Email)
             {
-                if (await userRepository.EmailExistsAsync(dto.Email, cancellationToken))
-                    return Result<UserDto>.Failure(UserErrors.EmailExists(dto.Email));
+                if (await userRepository.EmailExistsAsync(request.Email, cancellationToken))
+                    return Result<UserDto>.Failure(UserErrors.EmailExists(request.Email));
             }
             user.UpdateProfile(
-                dto.DisplayName ?? user.DisplayName,
-                dto.Email ?? user.Email);
+                request.DisplayName ?? user.DisplayName,
+                request.Email ?? user.Email);
         }
 
         // 更新角色
-        if (!string.IsNullOrEmpty(dto.Role) && Enum.TryParse<UserRole>(dto.Role, ignoreCase: true, out var role))
+        if (!string.IsNullOrEmpty(request.Role) && Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var role))
             user.UpdateRole(role);
 
         // 更新启用状态
-        if (dto.IsEnabled.HasValue)
-            user.SetEnabled(dto.IsEnabled.Value);
+        if (request.IsEnabled.HasValue)
+            user.SetEnabled(request.IsEnabled.Value);
 
         // 更新配额
-        if (dto.QuotaBytes.HasValue)
-            user.SetQuota(dto.QuotaBytes.Value);
+        if (request.QuotaBytes.HasValue)
+            user.SetQuota(request.QuotaBytes.Value);
 
         await userRepository.UpdateAsync(user, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -181,11 +181,11 @@ public sealed class UserService(
         return Result<UserDto>.Success(MapToDto(user));
     }
 
-    public async Task<Result> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<Result> DeleteAsync(Guid userId, CancellationToken cancellationToken = default)
     {
-        var user = await userRepository.GetByIdAsync(id, cancellationToken);
+        var user = await userRepository.GetByIdAsync(userId, cancellationToken);
         if (user is null)
-            return Result.Failure(UserErrors.NotFound(id));
+            return Result.Failure(UserErrors.NotFound(userId));
 
         // 不能删除超级管理员
         if (user.Role == UserRole.SuperAdmin)
@@ -197,9 +197,9 @@ public sealed class UserService(
         return Result.Success();
     }
 
-    public async Task<Result<LoginResultDto>> LoginAsync(LoginDto dto, CancellationToken cancellationToken = default)
+    public async Task<Result<LoginResultDto>> LoginAsync(LoginDto request, CancellationToken cancellationToken = default)
     {
-        var user = await userRepository.GetByUsernameAsync(dto.Username, cancellationToken);
+        var user = await userRepository.GetByUsernameAsync(request.Username, cancellationToken);
         if (user is null)
             return Result<LoginResultDto>.Failure(UserErrors.InvalidCredentials);
 
@@ -208,7 +208,7 @@ public sealed class UserService(
             return Result<LoginResultDto>.Failure(UserErrors.AccountDisabled);
 
         // 验证密码
-        if (!passwordHasher.VerifyPassword(dto.Password, user.PasswordHash, user.PasswordSalt))
+        if (!passwordHasher.VerifyPassword(request.Password, user.PasswordHash, user.PasswordSalt))
             return Result<LoginResultDto>.Failure(UserErrors.InvalidCredentials);
 
         // 更新最后登录时间
@@ -220,7 +220,7 @@ public sealed class UserService(
         // （默认 7 天）签发，否则回落到 AccessTokenExpirationMinutes。
         // 2026-10-21 审计前 LoginDto.RememberMe 全链路无人读取，前端勾选框
         // 是死控件，勾与不勾行为零差异
-        var lifetime = dto.RememberMe
+        var lifetime = request.RememberMe
             ? TimeSpan.FromDays(jwtSettings.Value.RememberMeExpirationDays)
             : (TimeSpan?)null;
         var accessToken = jwtService.GenerateAccessToken(user, lifetime);

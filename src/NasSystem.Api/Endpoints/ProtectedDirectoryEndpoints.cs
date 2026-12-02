@@ -67,7 +67,7 @@ public static class ProtectedDirectoryEndpoints
         return result.ToHttpResult();
     }
 
-    private sealed record MarkProtectedRequest(Guid FileItemId, string? Note);
+    public sealed record MarkProtectedRequest(Guid FileItemId, string? Note);
 
     private static Guid GetUserId(ClaimsPrincipal user)
     {

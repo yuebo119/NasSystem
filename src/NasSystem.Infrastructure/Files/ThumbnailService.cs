@@ -6,6 +6,7 @@
 namespace NasSystem.Infrastructure.Files;
 
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Logging;
@@ -28,6 +29,10 @@ internal sealed class ThumbnailDecodeFailedException(string message) : Exception
 /// 同缓存键 in-flight 去重（同一张图的并发请求只生成一次）、
 /// 服务端尺寸档位吸附（客户端任意 width/height 不各自成缓存文件）。
 /// </remarks>
+[SuppressMessage(
+    "Reliability",
+    "CA1001:Types that own disposable fields should be disposable",
+    Justification = "并发闸随单例服务存活到进程退出，无释放点；与 KeyedGate 同款取舍")]
 public class ThumbnailService : IThumbnailService
 {
     /// <summary>服务端尺寸白名单：客户端请求就近吸附，缓存文件数与档位挂钩可控</summary>

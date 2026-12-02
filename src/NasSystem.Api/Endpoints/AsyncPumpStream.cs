@@ -74,7 +74,9 @@ internal sealed class AsyncPumpStream : Stream
             return;
         var pending = _buffer.AsMemory(0, _length);
         _length = 0;
-        _inner.WriteAsync(pending).GetAwaiter().GetResult();
+        // AsTask 允许安全同步等待：ValueTask 只能消费一次，直接 GetResult
+        // 在未完成时违反其契约（CA2012）
+        _inner.WriteAsync(pending).AsTask().GetAwaiter().GetResult();
     }
 
     public override async Task FlushAsync(CancellationToken cancellationToken)

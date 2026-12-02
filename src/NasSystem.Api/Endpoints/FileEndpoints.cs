@@ -273,11 +273,11 @@ public static class FileEndpoints
                     return Results.BadRequest(ApiResponse<object>.Fail("Validation.NoFile", "未提供文件"));
                 }
 
-                // MultipartSection.Headers 是 Dictionary<string, StringValues>，
-                // 没有强类型的 ContentType 访问器
-                section.Headers.TryGetValue("Content-Type", out var contentTypeValue);
-                contentType = contentTypeValue;
-
+                // MultipartSection.Headers 声明为可空，无 Content-Type 头时按未知类型处理
+                contentType = section.Headers is not null
+                    && section.Headers.TryGetValue("Content-Type", out var contentTypeValue)
+                    ? contentTypeValue.ToString()
+                    : null;
                 var metadata = new UploadFileMetadata
                 {
                     FileName = fileName,
@@ -507,7 +507,7 @@ public static class FileEndpoints
     }
 
     /// <summary>批量识别请求</summary>
-    private sealed record OcrBatchRequest(string Path, bool Force = false);
+    public sealed record OcrBatchRequest(string Path, bool Force = false);
 
     private static Guid GetUserId(ClaimsPrincipal user)
     {

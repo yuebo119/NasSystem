@@ -5,6 +5,7 @@
 
 namespace NasSystem.Application.FileVersions;
 
+using System.Globalization;
 using NasSystem.Domain.Services;
 
 /// <summary>
@@ -53,7 +54,7 @@ public sealed class FileVersionStore
     /// </summary>
     public static string GetVersionPath(string poolMountPath, Guid fileItemId, string fileName, DateTime now)
     {
-        var stamp = now.ToString("yyyyMMddHHmmssfff");
+        var stamp = now.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture);
         var suffix = Guid.NewGuid().ToString("N")[..6];
         var safeName = SanitizeFileName(fileName);
         return Path.Combine(GetFileVersionDirectory(poolMountPath, fileItemId), $"{stamp}-{suffix}-{safeName}");

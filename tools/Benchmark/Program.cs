@@ -143,7 +143,7 @@ static string ExtractName(string ddl, string kind)
         throw new InvalidOperationException($"无法解析 DDL 名称: {ddl[..Math.Min(60, ddl.Length)]}");
     start += marker.Length;
     var rest = ddl[start..].Trim();
-    if (rest.StartsWith("\"", StringComparison.Ordinal))
+    if (rest.StartsWith('"'))
     {
         var end = rest.IndexOf('"', 1);
         return rest[1..end];

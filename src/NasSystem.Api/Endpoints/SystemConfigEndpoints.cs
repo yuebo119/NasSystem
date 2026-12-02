@@ -60,5 +60,5 @@ public static class SystemConfigEndpoints
     }
 
     /// <summary>更新请求。Values 的键必须是 descriptor 注册表中的键</summary>
-    private sealed record UpdateConfigRequest(IReadOnlyDictionary<string, string> Values);
+    public sealed record UpdateConfigRequest(IReadOnlyDictionary<string, string> Values);
 }

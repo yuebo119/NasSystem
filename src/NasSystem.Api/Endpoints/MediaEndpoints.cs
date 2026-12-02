@@ -61,7 +61,7 @@ public static class MediaEndpoints
         return result.ToHttpResult();
     }
 
-    private sealed record MediaMetadataRequest(IReadOnlyList<string> Paths);
+    public sealed record MediaMetadataRequest(IReadOnlyList<string> Paths);
 
     private static Guid GetUserId(ClaimsPrincipal user)
     {

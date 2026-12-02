@@ -76,5 +76,5 @@ public static class ExportEndpoints
         return new ExportResult(item.PhysicalPath, item.Name, fileName, request.Password);
     }
 
-    private sealed record CreateExportRequest(string RootPath, string? Password);
+    public sealed record CreateExportRequest(string RootPath, string? Password);
 }

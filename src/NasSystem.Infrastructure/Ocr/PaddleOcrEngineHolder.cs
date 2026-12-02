@@ -55,10 +55,9 @@ public sealed class PaddleOcrEngineHolder : IDisposable
                 return _engine;
 
             var started = System.Diagnostics.Stopwatch.StartNew();
-            // LoadAsync 的第二参数是 PaddleOcrOptions 不是 CancellationToken：
-            // 加载过程本身快（嵌入资源解析），不值得为取消Token改同步阻塞，
-            // 需要取消的场景由调用方的请求取消在入口拦
-            _engine = await PaddleOcrAll.LoadAsync(ChineseV6TinyModels.Default);
+            // 加载过程本身快（嵌入资源解析），但已等待初始化闸，取消应继续传播
+            _engine = await PaddleOcrAll.LoadAsync(ChineseV6TinyModels.Default,
+                cancellationToken: cancellationToken);
             started.Stop();
             _logger.LogInformation(
                 "OCR 引擎已加载: 模型={Model}, 耗时={Ms}ms", ModelName, started.ElapsedMilliseconds);

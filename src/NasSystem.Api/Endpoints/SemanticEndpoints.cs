@@ -155,7 +155,7 @@ public static class SemanticEndpoints
         return Results.Ok(ApiResponse<object>.Ok(new { items = hits }));
     }
 
-    private sealed record SemanticSearchRequest(string Query, int TopK = 50);
+    public sealed record SemanticSearchRequest(string Query, int TopK = 50);
 
     private static Guid GetUserId(ClaimsPrincipal user)
     {

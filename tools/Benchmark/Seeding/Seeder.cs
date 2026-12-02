@@ -194,7 +194,7 @@ public static class Seeder
             ("$created", Iso(now.AddDays(-random.Next(0, 90)).AddMinutes(-random.Next(0, 1440)))));
     }
 
-    private static async Task ExecuteAsync(SqliteConnection connection, string sql, params (string Name, object Value)[] parameters)
+    private static async Task ExecuteAsync(SqliteConnection connection, string sql, params (string Name, object? Value)[] parameters)
     {
         await using var command = connection.CreateCommand();
         command.CommandText = sql;

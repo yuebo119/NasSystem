@@ -53,14 +53,14 @@ public class SystemInfoTests
         result.Memory.TotalPhysicalBytes.Should().BeGreaterThan(0);
         result.Memory.ProcessWorkingSetBytes.Should().BeGreaterThan(0);
 
-        result.Database.Provider.Should().Be("SQLite");
-        result.Database.Version.Should().NotBe("未知");
+        result.Database!.Provider.Should().Be("SQLite");
+        result.Database!.Version.Should().NotBe("未知");
 
-        result.Network.HostName.Should().NotBeEmpty();
-        result.Network.IsAvailable.Should().Be(true);
+        result.Network!.HostName.Should().NotBeEmpty();
+        result.Network!.IsAvailable.Should().Be(true);
 
-        result.Process.ThreadCount.Should().BeGreaterThan(0);
-        result.Process.TotalProcessorSeconds.Should().BeGreaterThan(0);
+        result.Process!.ThreadCount.Should().BeGreaterThan(0);
+        result.Process!.TotalProcessorSeconds.Should().BeGreaterThan(0);
     }
 
     [Fact]
@@ -74,14 +74,14 @@ public class SystemInfoTests
 
         var result = await sut.GetSystemInfoAsync();
 
-        result.Database.Version.Should().Be("未知");
-        result.Database.JournalMode.Should().Be("未知");
-        result.Database.FileSizeBytes.Should().Be(0);
+        result.Database!.Version.Should().Be("未知");
+        result.Database!.JournalMode.Should().Be("未知");
+        result.Database!.FileSizeBytes.Should().Be(0);
 
         result.Runtime.Framework.Should().NotBeEmpty();
         result.Cpu.LogicalCores.Should().BeGreaterThan(0);
         result.Memory.TotalPhysicalBytes.Should().BeGreaterThan(0);
-        result.Network.HostName.Should().NotBeEmpty();
+        result.Network!.HostName.Should().NotBeEmpty();
     }
 
     [Fact]
@@ -94,7 +94,7 @@ public class SystemInfoTests
 
         var result = await sut.GetSystemInfoAsync();
 
-        result.Database.Provider.Should().Be("SQLite");
+        result.Database!.Provider.Should().Be("SQLite");
         result.Runtime.Framework.Should().NotBeEmpty();
     }
 }

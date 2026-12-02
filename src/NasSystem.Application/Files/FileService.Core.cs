@@ -288,7 +288,7 @@ public sealed partial class FileService : IFileBrowseService, IFileTransferServi
     private static string CombinePath(string parent, string name) =>
         parent == "/" ? "/" + name : parent + "/" + name;
 
-    private string GetPhysicalPath(string virtualPath, string poolMountPath)
+    private static string GetPhysicalPath(string virtualPath, string poolMountPath)
     {
         var root = Path.GetFullPath(poolMountPath);
         var relativePath = virtualPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);

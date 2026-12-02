@@ -1,0 +1,61 @@
+; 仓库级分析器配置。只放"按作用域降级"的条目，其余沿用 AnalysisLevel=latest-recommended 默认值。
+; 每条降级必须带理由，禁止无理由全局 NoWarn。
+
+[*.cs]
+
+; ---- 测试项目：约定类规则降级为建议 ----
+; CA1707：xUnit 约定使用下划线分隔的测试方法名（Given_When_Then），与 BCL 命名规范冲突属预期
+dotnet_diagnostic.CA1707.severity = suggestion
+
+; xUnit1051：测试里对接受 CancellationToken 的调用传 TestContext token 属风格建议，
+; 测试取消由宿主整体控制，不传不影响正确性
+dotnet_diagnostic.xUnit1051.severity = suggestion
+
+; xUnit1031：多处测试在 using var provider 之前同步初始化数据库，改为 await 需重排
+; 整个测试的资源生命周期，测试宿主无同步上下文，同步等待不会死锁
+dotnet_diagnostic.xUnit1031.severity = suggestion
+
+; CA1861/CA1816：测试常量数组与终结器相关建议，测试生命周期短且不进生产
+dotnet_diagnostic.CA1861.severity = suggestion
+dotnet_diagnostic.CA1816.severity = suggestion
+
+; CA1051：测试基类用受保护字段暴露 Client/Factory 供派生测试类直接访问
+dotnet_diagnostic.CA1051.severity = suggestion
+
+; ---- 全仓：与本项目架构决策冲突的规则 ----
+; CA1000：Result/ApiResponse/PagedResult 的静态工厂（Success/Failure/Ok/Create）是
+; 全仓统一的结果模式入口，改为非静态会让每个调用点都先构造实例，属设计选择
+dotnet_diagnostic.CA1000.severity = suggestion
+
+; CA1716：NasSystem.Shared 命名空间与 Error 类型名是既有公共契约，
+; 改名牵动全部引用且无运行时收益，保留
+dotnet_diagnostic.CA1716.severity = suggestion
+
+; CA1720：GetIntAsync/GetStringAsync 是配置服务的类型化读取语义，名称里的类型词是 API 含义
+dotnet_diagnostic.CA1720.severity = suggestion
+
+; CA1711：IDomainEventHandler 是领域事件处理器接口的既定命名，与 .NET 事件处理器无关
+dotnet_diagnostic.CA1711.severity = suggestion
+
+; CA1848/CA1873：LoggerMessage 源生成属性能优化建议，日志调用点不是热路径；
+; 需要时按文件逐个迁移，不做全仓批量改动
+dotnet_diagnostic.CA1848.severity = suggestion
+dotnet_diagnostic.CA1873.severity = suggestion
+
+; CA1305：DateTime/int/long 的 ToString 与 Parse 在本项目用于生成文件名、
+; 版本号与 SQL 字面量，格式与区域无关；已逐个改为 InvariantCulture 的调用点保留，
+; 其余测试调用点按建议处理
+dotnet_diagnostic.CA1305.severity = suggestion
+
+; CA2263/CA2026/CA2027/CA1826/CA2241：测试与基准项目的风格建议
+dotnet_diagnostic.CA2263.severity = suggestion
+dotnet_diagnostic.CA2026.severity = suggestion
+dotnet_diagnostic.CA2027.severity = suggestion
+dotnet_diagnostic.CA1826.severity = suggestion
+dotnet_diagnostic.CA2241.severity = suggestion
+
+; CA1416：测试里显式探测 Windows 注册表，运行时已用 OperatingSystem.IsWindows() 守卫
+dotnet_diagnostic.CA1416.severity = suggestion
+
+; CS0618：测试里验证过时 API 的兼容行为属有意调用
+dotnet_diagnostic.CS0618.severity = suggestion

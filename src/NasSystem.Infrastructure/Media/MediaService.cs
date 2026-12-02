@@ -5,6 +5,7 @@
 
 namespace NasSystem.Infrastructure.Media;
 
+using System.Globalization;
 using NasSystem.Application.Media;
 using NasSystem.Domain.Enums;
 using NasSystem.Domain.Repositories;
@@ -55,7 +56,7 @@ public sealed class MediaService(
                 item.SizeBytes,
                 mediaType,
                 // 日期分组键 yyyy-MM：前端按它分节，与月份过滤同口径
-                item.CreatedAt.ToString("yyyy-MM"),
+                item.CreatedAt.ToString("yyyy-MM", CultureInfo.InvariantCulture),
                 item.CreatedAt))
             .ToList();
 

@@ -119,7 +119,7 @@ public static class SnapshotEndpoints
         return result.ToHttpResult();
     }
 
-    private sealed record CreateSnapshotRequest(string RootPath, string? Name);
+    public sealed record CreateSnapshotRequest(string RootPath, string? Name);
 
     private static Guid GetUserId(ClaimsPrincipal user)
     {

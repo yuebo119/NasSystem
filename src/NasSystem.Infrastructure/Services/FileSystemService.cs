@@ -240,16 +240,4 @@ public sealed class FileSystemService : IFileSystemService
             return false;
         }
     }
-
-    public long GetAvailableSpace(string path)
-    {
-        var drive = new DriveInfo(Path.GetPathRoot(path) ?? path);
-        return drive.AvailableFreeSpace;
-    }
-
-    public long GetTotalSpace(string path)
-    {
-        var drive = new DriveInfo(Path.GetPathRoot(path) ?? path);
-        return drive.TotalSize;
-    }
 }

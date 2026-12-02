@@ -214,7 +214,7 @@ public static class WebDavEndpoints
         return (new ClaimsPrincipal(identity), null);
     }
 
-    private static IResult Challenge()
+    private static WwwAuthenticateResult Challenge()
     {
         return new WwwAuthenticateResult("Basic realm=\"NAS WebDAV\", charset=\"UTF-8\"");
     }
@@ -724,7 +724,7 @@ public static class WebDavEndpoints
     /// 生成 207 Multi-Status XML。notFound 时生成 RFC 4918 规定的
     /// 单条目 404 multistatus（客户端按 multistatus 解析，不回裸 404）
     /// </summary>
-    private static IResult BuildDavXml(IReadOnlyList<FileItemDto> items, bool notFound = false)
+    private static DavXmlResult BuildDavXml(IReadOnlyList<FileItemDto> items, bool notFound = false)
     {
         var stream = new MemoryStream();
         var settings = new XmlWriterSettings

@@ -17,6 +17,11 @@ public sealed class GlobalExceptionHandler(
     ILogger<GlobalExceptionHandler> logger,
     IHostEnvironment environment)
 {
+    private static readonly JsonSerializerOptions ErrorJsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
     public async Task InvokeAsync(HttpContext context)
     {
         try
@@ -118,10 +123,7 @@ public sealed class GlobalExceptionHandler(
             Error = error
         };
 
-        var json = JsonSerializer.Serialize(response, new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-        });
+        var json = JsonSerializer.Serialize(response, ErrorJsonOptions);
 
         await context.Response.WriteAsync(json);
     }

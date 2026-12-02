@@ -5,6 +5,7 @@
 
 namespace NasSystem.Infrastructure.Semantic;
 
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 
@@ -90,7 +91,7 @@ public sealed class SemanticIndexStore : IDisposable
         using var connection = OpenConnectionWithVec();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM ImageEmbeddings";
-        return Convert.ToInt32(command.ExecuteScalar());
+        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
 
     /// <summary>

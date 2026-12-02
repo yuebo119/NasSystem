@@ -5,6 +5,7 @@
 
 namespace NasSystem.Infrastructure.Data.Repositories;
 
+using System.Globalization;
 using NasSystem.Domain.Entities;
 using NasSystem.Domain.Enums;
 using NasSystem.Domain.Repositories;
@@ -435,7 +436,7 @@ public sealed class FileItemRepository(
         // 同理不能用 string.Format(template, index) 重编号：那会把模板里的 {0}
         // 当成 string.Format 自己的格式孔吃掉，产出 "Name LIKE 0" 这种不报错
         // 但静默变味的 SQL（实测：条件变味后查询恒返回 0 行）。
-        var recentLiteral = dateTime.UtcNow.AddDays(-7).ToString("yyyy-MM-dd HH:mm:ss.fffffff");
+        var recentLiteral = dateTime.UtcNow.AddDays(-7).ToString("yyyy-MM-dd HH:mm:ss.fffffff", CultureInfo.InvariantCulture);
         var ownerClause = ownerId.HasValue ? " AND OwnerId = {0}" : "";
 
         const string AggregateColumns =

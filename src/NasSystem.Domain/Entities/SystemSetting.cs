@@ -20,7 +20,8 @@ public sealed class SystemSetting : Entity
     /// <summary>配置值（字符串形态；bool 存 "true"/"false"，数字存十进制文本）</summary>
     public string Value { get; private set; } = string.Empty;
 
-    public DateTime UpdatedAt { get; private set; }
+    /// <summary>最后更新时间。基类为可空，本表每行必有值，用非空形态隐藏</summary>
+    public new DateTime UpdatedAt { get; private set; }
 
     public static SystemSetting Create(string key, string value)
     {

@@ -51,9 +51,9 @@ public sealed class PalormSessionHolder : IDisposable, IAsyncDisposable
         // 这是 CONVENTIONS §2.2 明文认可的快路径豁免形态。
         if (_session is not null)
         {
-            var pending = _session.DisposeAsync();
-            if (!pending.IsCompletedSuccessfully)
-                pending.GetAwaiter().GetResult();
+            // AsTask 后再同步等待：非泛型 ValueTask 只能消费一次，CA2012 禁止
+            // 对可能未完成的实例直接 GetResult
+            _session.DisposeAsync().AsTask().GetAwaiter().GetResult();
             _session = null;
         }
     }
