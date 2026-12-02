@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import type { User } from '@/types'
 import { userApi } from '@/api/user'
 import { stopHubConnection } from '@/utils/signalr'
+import { registerSessionRevokedHandler } from '@/utils/sessionRevocation'
 
 export const useUserStore = defineStore('user', () => {
   // 状态
@@ -44,6 +45,12 @@ export const useUserStore = defineStore('user', () => {
       clearSession()
     }
   }
+
+  registerSessionRevokedHandler(() => {
+    clearSession()
+    // 撤销是安全边界：整页回登录，避免旧 SPA 状态继续持有已撤销会话
+    window.location.assign('/login')
+  })
 
   // checkAuth 的 in-flight 合并：main.ts 挂载后后台恢复会话与路由守卫的
   // 等待可能并发（D1 首屏优化），共享同一个请求，不重复打 /users/me

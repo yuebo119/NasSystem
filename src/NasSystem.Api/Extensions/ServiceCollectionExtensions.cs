@@ -109,6 +109,8 @@ public static class ServiceCollectionExtensions
             options.EnableDetailedErrors = true;
             options.MaximumReceiveMessageSize = 64 * 1024; // 64 KB
         });
+        services.AddSingleton<NasSystem.Domain.Services.IDomainEventHandler<NasSystem.Domain.Events.UserSessionRevokedEvent>,
+            UserSessionRevokedHandler>();
 
         // 限流（CONVENTIONS §4.5）：认证端点严格窗口，防暴力破解/用户名枚举。
         // 阈值走配置（NasSystem:RateLimiting:*），缺省按环境：生产严格、

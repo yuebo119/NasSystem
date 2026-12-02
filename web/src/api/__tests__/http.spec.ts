@@ -172,6 +172,17 @@ describe('http 响应拦截器', () => {
     expect(mockMessage).not.toHaveBeenCalled()
   })
 
+  it('ERR_CANCELED 不弹网络错误、不清会话', async () => {
+    localStorage.setItem('token', 'tok-abc')
+    rejectNetwork('ERR_CANCELED')
+
+    await expect(http.get('/files/upload')).rejects.toThrow()
+
+    expect(mockMessage).not.toHaveBeenCalled()
+    expect(localStorage.getItem('token')).toBe('tok-abc')
+    expect(routerPush).not.toHaveBeenCalled()
+  })
+
   it('403 提示无权限，不清 token 不跳转', async () => {
     localStorage.setItem('token', 'tok-abc')
     rejectWith(403)

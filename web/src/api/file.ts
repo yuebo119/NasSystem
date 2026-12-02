@@ -1,4 +1,5 @@
 import http from './http'
+import { encodePathSegments } from '@/utils/url'
 import type {
   ApiResponse,
   FileItem,
@@ -35,9 +36,9 @@ export type DirectoryResult = ApiResponse<DirectoryContent> & { notModified?: bo
 
 export const fileApi = {
   // 获取目录内容
-  async getDirectory(path: string, includeHidden = false): Promise<DirectoryResult> {
+  async getDirectory(path: string, includeHidden = false, signal?: AbortSignal): Promise<DirectoryResult> {
     // 后端端点是 /files/browse/{path}
-    const encodedPath = path === '/' ? '' : path.replace(/^\//, '')
+    const encodedPath = path === '/' ? '' : encodePathSegments(path).replace(/^\//, '')
     const cacheKey = `${path}|${includeHidden ? 'hidden' : 'plain'}`
     const etag = dirEtags.get(cacheKey)
     const headers: Record<string, string> = {}
@@ -45,7 +46,8 @@ export const fileApi = {
 
     let response = await http.get(`/files/browse/${encodedPath}`, {
       params: { includeHidden },
-      headers
+      headers,
+      signal
     }) as DirectoryResult
     // http 拦截器把 304 归一成 { success: true, data: null, notModified: true }
     if (response.notModified) {
@@ -56,7 +58,8 @@ export const fileApi = {
       // 304 但本地无缓存（异常路径）：退化为一次无条件全量请求，
       // 保证调用方拿到数据而不是空
       response = await http.get(`/files/browse/${encodedPath}`, {
-        params: { includeHidden }
+        params: { includeHidden },
+        signal
       }) as DirectoryResult
     }
     if (response.data) {
@@ -75,7 +78,7 @@ export const fileApi = {
   // 获取文件信息
   async getFileInfo(path: string): Promise<ApiResponse<FileItem>> {
     // 后端端点是 /files/info/{path}
-    const encodedPath = path.replace(/^\//, '')
+    const encodedPath = encodePathSegments(path).replace(/^\//, '')
     return http.get(`/files/info/${encodedPath}`)
   },
 
@@ -152,14 +155,14 @@ export const fileApi = {
   // 获取下载 URL
   getDownloadUrl(path: string): string {
     // 后端端点是 /files/download/{path}
-    const encodedPath = path.replace(/^\//, '')
+    const encodedPath = encodePathSegments(path).replace(/^\//, '')
     return `/api/v1/files/download/${encodedPath}`
   },
 
   // 获取缩略图 URL
   getThumbnailUrl(path: string, size = 150): string {
     // 后端端点是 /thumbnails/{path}
-    const encodedPath = path.replace(/^\//, '')
+    const encodedPath = encodePathSegments(path).replace(/^\//, '')
     return `/api/v1/thumbnails/${encodedPath}?width=${size}&height=${size}`
   },
 
@@ -170,7 +173,8 @@ export const fileApi = {
     onProgress?: (percentage: number) => void,
     // 覆盖已存在文件。后端 overwrite=true 时走替换路径并触发自动版本
     //（版本功能的唯一触发点）。缺省 false：撞已存在返回 409
-    overwrite = false
+    overwrite = false,
+    signal?: AbortSignal
   ): Promise<ApiResponse<FileItem>> {
     const formData = new FormData()
     // 字段顺序：path、overwrite 必须先于 file。后端用 MultipartReader 流式解析，
@@ -185,6 +189,7 @@ export const fileApi = {
       // "超时"而服务端还在写，结果文件落盘一半。这里不设超时，
       // 由服务端 Kestrel 的 MaxRequestBodySize 与物理写失败兜底
       timeout: 0,
+      signal,
       headers: { 'Content-Type': 'multipart/form-data' },
       onUploadProgress: (progressEvent) => {
         if (onProgress && progressEvent.total) {

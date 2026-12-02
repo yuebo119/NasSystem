@@ -23,6 +23,7 @@ import AuthImage from '@/components/AuthImage.vue'
 import OcrImageViewer from '@/components/OcrImageViewer.vue'
 import type { MediaItem, MediaMetadata, OcrText } from '@/types'
 import { formatSize } from '@/utils/format'
+import { encodePathSegments } from '@/utils/url'
 import { useIsMobile, useDrawerSize } from '@/utils/useIsMobile'
 
 const { t } = useI18n()
@@ -196,6 +197,8 @@ onUnmounted(() => {
   clearManifestRetry()
   // blob 对象 URL 不随组件卸载自动释放：离页时若预览还开着，几十 MB 的
   // 图片/音频 blob 会一直钉在内存里直到进程结束
+  previewGeneration++
+  previewAbort?.abort()
   revokePreviewUrl()
   revokeAudioUrl()
 })
@@ -389,13 +392,22 @@ const previewVisible = ref(false)
 const previewItem = ref<MediaItem | null>(null)
 const previewUrl = ref('')
 const audioUrl = ref('')
+let previewGeneration = 0
+let previewAbort: AbortController | null = null
 
 function openPreview(item: MediaItem) {
   if (item.mediaType === 'video') {
+    closePreview()
     playVideo(item)
     return
   }
+  previewGeneration++
+  previewAbort?.abort()
+  previewAbort = new AbortController()
+  revokePreviewUrl()
+  revokeAudioUrl()
   previewItem.value = item
+  ocrLoading.value = false
   previewVisible.value = true
   if (item.mediaType === 'image') {
     void ensureImageUrl(item)
@@ -411,15 +423,21 @@ function openPreview(item: MediaItem) {
 // 不再把几十 MB 的原图整 blob 拉进内存；token 走 Authorization 头
 // （裸 <img> 带不上，整站 401）。缩略图生成失败时回落原图下载
 async function ensureImageUrl(item: MediaItem) {
+  const generation = ++previewGeneration
+  previewAbort?.abort()
+  previewAbort = new AbortController()
+  const signal = previewAbort.signal
   revokePreviewUrl()
-  const encodedPath = item.path.replace(/^\//, '')
+  const encodedPath = encodePathSegments(item.path).replace(/^\//, '')
   const token = localStorage.getItem('token')
   try {
     const response = await fetch(`/api/v1/thumbnails/${encodedPath}?width=1600&height=1600`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {}
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal
     })
     if (response.ok) {
       const blob = await response.blob()
+      if (generation !== previewGeneration || signal.aborted) return
       if (blob.size > 0) {
         previewUrl.value = URL.createObjectURL(blob)
         return
@@ -427,29 +445,43 @@ async function ensureImageUrl(item: MediaItem) {
     }
     // 缩略图不可用（格式不支持/生成失败）：回落原图下载
     const fallback = await fetch(`/api/v1/files/download/${encodedPath}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {}
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal
     })
     if (!fallback.ok) throw new Error(String(fallback.status))
-    previewUrl.value = URL.createObjectURL(await fallback.blob())
+    const blob = await fallback.blob()
+    if (generation !== previewGeneration || signal.aborted) return
+    previewUrl.value = URL.createObjectURL(blob)
   } catch {
-    ElMessage.error(t('media.previewFailed'))
+    if (generation === previewGeneration && !signal.aborted) {
+      ElMessage.error(t('media.previewFailed'))
+    }
   }
 }
 
 // 音频预览：同款 blob 对象 URL（<audio> 无法带 Authorization 头）。
 // 音频文件通常 MB 级，整文件进内存可接受；真有大文件需求再改 Range 流式
 async function ensureAudioUrl(item: MediaItem) {
+  const generation = ++previewGeneration
+  previewAbort?.abort()
+  previewAbort = new AbortController()
+  const signal = previewAbort.signal
   revokeAudioUrl()
   try {
     const token = localStorage.getItem('token')
-    const response = await fetch(`/api/v1/files/download/${item.path.replace(/^\//, '')}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    const encodedPath = encodePathSegments(item.path).replace(/^\//, '')
+    const response = await fetch(`/api/v1/files/download/${encodedPath}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal
     })
     if (!response.ok) throw new Error(String(response.status))
     const blob = await response.blob()
+    if (generation !== previewGeneration || signal.aborted) return
     audioUrl.value = URL.createObjectURL(blob)
   } catch {
-    ElMessage.error(t('media.previewFailed'))
+    if (generation === previewGeneration && !signal.aborted) {
+      ElMessage.error(t('media.previewFailed'))
+    }
   }
 }
 
@@ -474,6 +506,8 @@ function onAudioError() {
 }
 
 function closePreview() {
+  previewGeneration++
+  previewAbort?.abort()
   revokePreviewUrl()
   revokeAudioUrl()
   previewItem.value = null
@@ -485,7 +519,8 @@ function closePreview() {
 async function downloadPreview(item: MediaItem) {
   try {
     const token = localStorage.getItem('token')
-    const response = await fetch(`/api/v1/files/download/${item.path.replace(/^\//, '')}`, {
+    const encodedPath = encodePathSegments(item.path).replace(/^\//, '')
+    const response = await fetch(`/api/v1/files/download/${encodedPath}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {}
     })
     if (!response.ok) throw new Error(String(response.status))
@@ -511,9 +546,10 @@ const ocrLoading = ref(false)
 
 // 打开预览时取已有识别结果（失败静默：没识别过就是没有，不是错误）
 async function loadExistingOcrText(item: MediaItem) {
+  const generation = previewGeneration
   try {
     const result = await ocrApi.getText(item.path)
-    if (result.success) {
+    if (generation === previewGeneration && previewItem.value?.id === item.id && result.success) {
       ocrText.value = result.data ?? null
     }
   } catch {
@@ -524,9 +560,11 @@ async function loadExistingOcrText(item: MediaItem) {
 // 执行识别。首次含模型加载（秒级），loading 态必须显式，
 // 否则用户以为按钮没响应会重复点
 async function runOcr(item: MediaItem) {
+  const generation = previewGeneration
   ocrLoading.value = true
   try {
     const result = await ocrApi.recognize(item.path)
+    if (generation !== previewGeneration || previewItem.value?.id !== item.id) return
     if (result.success && result.data) {
       ocrText.value = result.data
       if (result.data.charCount === 0) {
@@ -538,9 +576,11 @@ async function runOcr(item: MediaItem) {
       ElMessage.error(result.error?.message || t('filesView.ocrFailed'))
     }
   } catch {
-    ElMessage.error(t('filesView.ocrFailed'))
+    if (generation === previewGeneration && previewItem.value?.id === item.id) {
+      ElMessage.error(t('filesView.ocrFailed'))
+    }
   } finally {
-    ocrLoading.value = false
+    if (generation === previewGeneration) ocrLoading.value = false
   }
 }
 

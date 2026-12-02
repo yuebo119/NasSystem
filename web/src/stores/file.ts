@@ -67,13 +67,15 @@ export const useFileStore = defineStore('file', () => {
   // 方法
   let loadGeneration = 0
 
-  async function loadDirectory(path: string = '/') {
+  async function loadDirectory(path: string = '/', signal?: AbortSignal) {
     const generation = ++loadGeneration
     isLoading.value = true
     try {
       // api 层负责 ETag/304 与内容缓存：304 时返回缓存内容 +
       // notModified 标志，这里照常渲染
-      const response = await fileApi.getDirectory(path, showHidden.value)
+      const response = signal
+        ? await fileApi.getDirectory(path, showHidden.value, signal)
+        : await fileApi.getDirectory(path, showHidden.value)
       if (generation !== loadGeneration) return
       if (response.success && response.data) {
         const isNavigation = path !== currentPath.value

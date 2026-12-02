@@ -78,8 +78,6 @@ public sealed class PalormUnitOfWork : IUnitOfWork
         if (_commands.Count == 0)
             return 0;
 
-        await DispatchDomainEventsAsync(cancellationToken);
-
         var db = await _sessions.GetAsync(cancellationToken);
         try
         {
@@ -105,6 +103,10 @@ public sealed class PalormUnitOfWork : IUnitOfWork
             // 逐个枚举漏一个就是浏览缓存陈旧。所有写入都经过 SaveChangesAsync，
             // 且上面已跟踪被写实体，这里一次覆盖全部入口。
             BumpDirectoryVersions();
+
+            // 事件必须描述已提交的事实：撤销通知早于事务会让回滚后客户端被踢出，
+            // 也会给处理器制造“数据库已变更”的假象
+            await DispatchDomainEventsAsync(CancellationToken.None);
 
             return affected;
         }

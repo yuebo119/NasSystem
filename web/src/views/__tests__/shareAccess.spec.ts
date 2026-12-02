@@ -111,6 +111,44 @@ describe('ShareAccess 视图层契约', () => {
     localStorage.clear()
   })
 
+  it('路由分享码变化后旧信息响应不得覆盖新分享', async () => {
+    let resolveOld!: (value: unknown) => void
+    mockGetInfo.mockReturnValueOnce(new Promise(resolve => { resolveOld = resolve }) as never)
+      .mockResolvedValueOnce(info({ shareCode: 'new', fileName: 'new.pdf' }))
+    const { div, router, unmount } = await mountShare()
+
+    await router.push('/s/new')
+    await flush(30)
+    resolveOld(info({ shareCode: 'abc', fileName: 'old.pdf' }))
+    await flush(30)
+
+    expect(div.textContent).toContain('new.pdf')
+    expect(div.textContent).not.toContain('old.pdf')
+    unmount()
+  })
+
+  it('切换分享码会重置未完成下载的 loading', async () => {
+    mockGetInfo.mockResolvedValueOnce(info({ fileName: 'old.pdf' }))
+      .mockResolvedValueOnce(info({ shareCode: 'new', fileName: 'new.pdf' }))
+    mockPublicDownload.mockReturnValueOnce(new Promise(() => {}) as never)
+    const { div, router, unmount } = await mountShare()
+    await flush(30)
+    const downloadButton = Array.from(div.querySelectorAll('button'))
+      .find(button => button.textContent?.includes('立即下载'))
+    expect(downloadButton).toBeDefined()
+    downloadButton!.click()
+    await flush(10)
+    expect(div.textContent).toContain('准备下载')
+
+    await router.push('/s/new')
+    await flush(30)
+
+    expect(div.textContent).toContain('new.pdf')
+    expect(div.textContent).toContain('立即下载')
+    expect(div.textContent).not.toContain('准备下载')
+    unmount()
+  })
+
   it('getInfo 未返回时展示加载态，且用路由参数作 shareCode', async () => {
     mockGetInfo.mockReturnValue(new Promise(() => {}) as never)
 

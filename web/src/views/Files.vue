@@ -71,6 +71,8 @@ const searchInCurrentDir = ref(true)
 // 文件名通道关闭。用于"文件名搜不到、图里有"的扫描件/截图场景
 const searchOcrOnly = ref(false)
 const previewItem = ref<FileItem | null>(null)
+let previewGeneration = 0
+let previewAbort: AbortController | null = null
 
 // 搜索防抖定时器
 let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
@@ -79,6 +81,8 @@ let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
 const uploadFiles = ref<UploadFile[]>([])
 const uploading = ref(false)
 const uploadProgress = ref(0)
+let uploadAbort: AbortController | null = null
+let uploadGeneration = 0
 
 // 文本预览内容
 const textContent = ref('')
@@ -596,6 +600,13 @@ async function handleUpload() {
     return
   }
 
+  // 上传会话固定目标目录与代次：预检/冲突对话框期间离开页面也不会改传新目录
+  const destinationPath = fileStore.currentPath
+  const generation = ++uploadGeneration
+  uploadAbort?.abort()
+  uploadAbort = new AbortController()
+  const signal = uploadAbort.signal
+
   // 计算总文件大小
   const totalSize = uploadFiles.value.reduce((sum, file) => sum + (file.raw?.size || 0), 0)
 
@@ -611,13 +622,20 @@ async function handleUpload() {
   } catch (e) {
     console.warn('检查存储空间失败，继续上传', e)
   }
+  if (generation !== uploadGeneration || signal.aborted) return
 
   // 冲突检测：目标目录已存在的同名文件。后端对已存在文件默认 409，
   // 覆盖上传（overwrite=true）是自动版本功能的唯一触发点，必须给用户
   // 明确选择而不是让上传静默失败（2026-10-21 E2E 旅程实证的流程断裂）
   // 检测前先拉一次最新目录：本地列表可能停在别的标签页上传新文件之前，
   //  stale 名单会让冲突漏检、最终被后端 409 计成失败（失败还不知道是哪几个）
-  await fileStore.loadDirectory(fileStore.currentPath)
+  try {
+    await fileStore.loadDirectory(destinationPath, signal)
+  } catch (error) {
+    if (signal.aborted || generation !== uploadGeneration) return
+    throw error
+  }
+  if (generation !== uploadGeneration || signal.aborted) return
   const existingNames = new Set(fileStore.files.map((f: { name: string }) => f.name))
   const conflicts = uploadFiles.value.filter(f => f.raw && existingNames.has(f.raw.name))
   // 冲突文件的处理方式：'replace' 覆盖（产版本）/ 'keep-both' 自动改名 / null 尚未决定
@@ -642,6 +660,7 @@ async function handleUpload() {
     }
   }
 
+  if (generation !== uploadGeneration || signal.aborted) return
   uploading.value = true
   uploadProgress.value = 0
 
@@ -652,6 +671,7 @@ async function handleUpload() {
   const failedNames: string[] = []
 
   for (const uploadFile of uploadFiles.value) {
+    if (signal.aborted || generation !== uploadGeneration) break
     if (uploadFile.raw) {
       try {
         const isConflict = existingNames.has(uploadFile.raw.name)
@@ -664,21 +684,27 @@ async function handleUpload() {
         }
         await fileApi.upload(
           fileToUpload,
-          fileStore.currentPath,
+          destinationPath,
           (progress) => {
-            uploadProgress.value = Math.round((completed * 100 + progress) / total)
+            if (generation === uploadGeneration && !signal.aborted) {
+              uploadProgress.value = Math.round((completed * 100 + progress) / total)
+            }
           },
-          isConflict && conflictMode === 'replace'
+          isConflict && conflictMode === 'replace',
+          signal
         )
         completed++
       } catch {
+        if (signal.aborted || generation !== uploadGeneration) break
         failed++
         failedNames.push(uploadFile.name)
       }
     }
   }
 
+  if (generation !== uploadGeneration || signal.aborted) return
   uploading.value = false
+  uploadAbort = null
   uploadFiles.value = []
 
   if (failed === 0) {
@@ -693,6 +719,16 @@ async function handleUpload() {
 
   uploadDialogVisible.value = false
   await fileStore.loadDirectory(fileStore.currentPath)
+}
+
+function cancelUpload() {
+  uploadGeneration++
+  uploadAbort?.abort()
+  uploadAbort = null
+  uploading.value = false
+  uploadProgress.value = 0
+  uploadDialogVisible.value = false
+  uploadFiles.value = []
 }
 
 // 处理文件选择
@@ -710,13 +746,14 @@ function removeUploadFile(file: UploadFile) {
 
 // 打开预览
 async function openPreview(item: FileItem) {
+  const generation = ++previewGeneration
+  previewAbort?.abort()
+  previewAbort = new AbortController()
+  revokePreviewUrl()
   previewItem.value = item
   // OCR 状态随预览重置：换文件预览时上一条的识别结果不残留
   ocrText.value = null
-  // 图片打开时顺带取已有识别结果（首次打开就有，不用用户先点识别）
-  if (isImage(item)) {
-    void loadExistingOcrText(item)
-  }
+  ocrLoading.value = false
   // 如果是文本文件，先加载内容
   if (isTextFile(item)) {
     textContent.value = t('filesView.loadingText')
@@ -724,20 +761,25 @@ async function openPreview(item: FileItem) {
     try {
       const token = localStorage.getItem('token')
       const response = await fetch(fileApi.getDownloadUrl(item.path), {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
+        signal: previewAbort?.signal
       })
+      if (generation !== previewGeneration) return
       if (response.ok) {
         textContent.value = await response.text()
+        if (generation !== previewGeneration) return
       } else {
         textContent.value = t('filesView.loadFailedText')
       }
-    } catch (e) {
-      textContent.value = t('filesView.loadFailedText')
+    } catch {
+      if (generation === previewGeneration) textContent.value = t('filesView.loadFailedText')
     }
   } else {
     previewDialogVisible.value = true
     // 媒体类预览经 Header 拉取 blob，避免 token 进 URL
     void ensurePreviewUrl(item)
+    // ensurePreviewUrl 已同步递增代次，之后再取 OCR，旧结果不会覆盖新预览
+    if (isImage(item)) void loadExistingOcrText(item)
   }
 }
 
@@ -811,9 +853,10 @@ async function clearThumbnailCache() {
 
 // 打开图片预览时取已有识别结果（失败静默：没识别过就是没有，不是错误）
 async function loadExistingOcrText(item: FileItem) {
+  const generation = previewGeneration
   try {
     const result = await ocrApi.getText(item.path)
-    if (result.success) {
+    if (generation === previewGeneration && previewItem.value?.id === item.id && result.success) {
       ocrText.value = result.data ?? null
     }
   } catch {
@@ -825,9 +868,11 @@ async function loadExistingOcrText(item: FileItem) {
 // 否则用户以为按钮没响应会重复点
 async function runOcr(item: FileItem) {
   if (item.isFolder) return
+  const generation = previewGeneration
   ocrLoading.value = true
   try {
     const result = await ocrApi.recognize(item.path)
+    if (generation !== previewGeneration || previewItem.value?.id !== item.id) return
     if (result.success && result.data) {
       ocrText.value = result.data
       if (result.data.charCount === 0) {
@@ -839,9 +884,11 @@ async function runOcr(item: FileItem) {
       ElMessage.error(result.error?.message || t('filesView.ocrFailed'))
     }
   } catch {
-    ElMessage.error(t('filesView.ocrFailed'))
+    if (generation === previewGeneration && previewItem.value?.id === item.id) {
+      ElMessage.error(t('filesView.ocrFailed'))
+    }
   } finally {
-    ocrLoading.value = false
+    if (generation === previewGeneration) ocrLoading.value = false
   }
 }
 
@@ -1415,18 +1462,26 @@ function getPreviewUrl(item: FileItem): string | undefined {
 async function ensurePreviewUrl(item: FileItem): Promise<void> {
   // 已缓存同一个文件则直接复用，不重复 fetch
   if (previewUrlManager.has(item.path)) return
+  const generation = ++previewGeneration
+  previewAbort?.abort()
+  previewAbort = new AbortController()
+  const signal = previewAbort.signal
 
   try {
     const token = localStorage.getItem('token')
     const response = await fetch(fileApi.getDownloadUrl(item.path), {
-      headers: { Authorization: `Bearer ${token}` }
+      headers: { Authorization: `Bearer ${token}` },
+      signal
     })
     if (!response.ok) throw new Error(String(response.status))
     const blob = await response.blob()
+    if (generation !== previewGeneration || signal.aborted) return
     // put 内部会先释放上一个 URL，避免同时钉住多个 blob
     previewUrlManager.put(item.path, URL.createObjectURL(blob))
   } catch {
-    ElMessage.error(t('filesView.loadFailedText'))
+    if (generation === previewGeneration && !signal.aborted) {
+      ElMessage.error(t('filesView.loadFailedText'))
+    }
   }
 }
 
@@ -1596,6 +1651,7 @@ let stopRealtimeWatch: (() => void) | null = null
 // 旧调用后完成就会用旧订阅覆盖新订阅、并用旧 stopRealtimeWatch 拆掉
 // 新调用的连接状态监听。序号闸保证只有最后一次调用允许落地
 let resubscribeSeq = 0
+let realtimeDisposed = false
 
 async function resubscribe(path: string) {
   const seq = ++resubscribeSeq
@@ -1614,7 +1670,7 @@ async function resubscribe(path: string) {
     // 订阅等待期间被更新的调用取代：立刻退掉刚拿到的这个订阅。
     // 不能留给 onUnmounted——那时 unsubscribe 指向的已是新订阅，
     // 这个旧订阅会无声泄漏（服务端订阅列表只增不减）
-    if (seq !== resubscribeSeq) {
+    if (realtimeDisposed || seq !== resubscribeSeq) {
       void cleanup()
       return
     }
@@ -1635,9 +1691,14 @@ async function resubscribe(path: string) {
 onMounted(() => void resubscribe(fileStore.currentPath))
 watch(() => fileStore.currentPath, (path) => void resubscribe(path))
 onUnmounted(() => {
+  realtimeDisposed = true
+  resubscribeSeq++
+  cancelUpload()
   void unsubscribe?.()
   stopRealtimeWatch?.()
   // 离开页面前释放预览用的 objectURL，否则指向的 blob 会一直钉在内存里
+  previewGeneration++
+  previewAbort?.abort()
   revokePreviewUrl()
   // 防抖定时器不属于组件生命周期：卸载后 300ms 到点仍会打 handleSearch，
   // 往已离页的 store 里写搜索结果、白跑一次搜索请求
@@ -2012,7 +2073,7 @@ onUnmounted(() => {
     </el-drawer>
 
     <!-- 上传抽屉 -->
-    <el-drawer v-model="uploadDialogVisible" :title="$t('filesView.uploadTitle')" :size="drawerSize('420px', '38vw', '560px')" :close-on-click-modal="false">
+    <el-drawer v-model="uploadDialogVisible" :title="$t('filesView.uploadTitle')" :size="drawerSize('420px', '38vw', '560px')" :close-on-click-modal="false" @closed="cancelUpload">
       <div class="upload-path-info">
         <el-icon><Folder /></el-icon>
         <span>{{ $t('filesView.uploadTo') }} <strong>{{ fileStore.currentPath }}</strong></span>
@@ -2035,7 +2096,7 @@ onUnmounted(() => {
       </div>
       <el-progress v-if="uploading" :percentage="uploadProgress" />
       <template #footer>
-        <el-button @click="uploadDialogVisible = false">{{ $t('filesView.cancel') }}</el-button>
+        <el-button @click="cancelUpload">{{ $t('filesView.cancel') }}</el-button>
         <el-button type="primary" @click="handleUpload" :loading="uploading" :disabled="uploadFiles.length === 0">
           {{ $t('filesView.startUpload') }}
         </el-button>

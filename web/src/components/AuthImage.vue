@@ -10,6 +10,7 @@
 import { ref, watch, onUnmounted, computed } from 'vue'
 import { Picture } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
+import { encodePathSegments } from '@/utils/url'
 
 const { t } = useI18n()
 
@@ -29,8 +30,14 @@ const fallbackAttrs = computed(() => ({
   title: unsupported.value ? t('filesView.thumbnailUnsupported') : t('filesView.thumbnailFailed')
 }))
 let currentUrl = ''
+let loadGeneration = 0
+let controller: AbortController | null = null
 
 async function load() {
+  const generation = ++loadGeneration
+  controller?.abort()
+  controller = new AbortController()
+  const signal = controller.signal
   // 先 revoke 上一张：路径连续变化时（翻页/切 tab）不堆对象 URL
   if (currentUrl) {
     URL.revokeObjectURL(currentUrl)
@@ -40,22 +47,24 @@ async function load() {
   failed.value = false
   unsupported.value = false
 
-  const encodedPath = props.path.replace(/^\//, '')
+  const encodedPath = encodePathSegments(props.path).replace(/^\//, '')
   const size = props.size ?? 300
   try {
     const token = localStorage.getItem('token')
     const response = await fetch(
       `/api/v1/thumbnails/${encodedPath}?width=${size}&height=${size}`,
-      { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+      { headers: token ? { Authorization: `Bearer ${token}` } : {}, signal }
     )
     if (!response.ok) throw new Error(String(response.status))
     const blob = await response.blob()
+    if (generation !== loadGeneration || signal.aborted) return
     currentUrl = URL.createObjectURL(blob)
     objectUrl.value = currentUrl
   } catch {
+    if (generation !== loadGeneration || signal.aborted) return
     // 单张失败不阻断整页：落占位图标（生成中/格式不支持/权限问题）
     failed.value = true
-    await probeSupport(encodedPath)
+    await probeSupport(encodedPath, generation, signal)
   }
 }
 
@@ -63,16 +72,18 @@ async function load() {
  * 失败后探一次格式支持。只在失败路径调用，成功路径零额外请求。
  * 探测自身失败按"非格式问题"处理：拿不到答案好过给错答案
  */
-async function probeSupport(encodedPath: string) {
+async function probeSupport(encodedPath: string, generation: number, signal: AbortSignal) {
   try {
     const token = localStorage.getItem('token')
     const response = await fetch(
       `/api/v1/thumbnails/supported/${encodedPath}`,
-      { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+      { headers: token ? { Authorization: `Bearer ${token}` } : {}, signal }
     )
-    if (!response.ok) return
+    if (!response.ok || generation !== loadGeneration || signal.aborted) return
     const body = await response.json()
-    unsupported.value = body?.data?.isSupported === false
+    if (generation === loadGeneration && !signal.aborted) {
+      unsupported.value = body?.data?.isSupported === false
+    }
   } catch {
     // 探测失败不影响占位展示
   }
@@ -81,7 +92,10 @@ async function probeSupport(encodedPath: string) {
 watch(() => [props.path, props.size], () => void load(), { immediate: true })
 
 onUnmounted(() => {
+  loadGeneration++
+  controller?.abort()
   if (currentUrl) URL.revokeObjectURL(currentUrl)
+  objectUrl.value = ''
 })
 </script>
 

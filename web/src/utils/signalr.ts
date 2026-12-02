@@ -4,6 +4,7 @@
  */
 import { HubConnectionBuilder, HttpTransportType, LogLevel } from '@microsoft/signalr'
 import type { HubConnection } from '@microsoft/signalr'
+import { notifySessionRevoked } from './sessionRevocation'
 
 let connection: HubConnection | null = null
 let startPromise: Promise<void> | null = null
@@ -31,6 +32,12 @@ export function getHubConnection(): HubConnection {
     .withAutomaticReconnect()
     .build()
   const conn = connection
+
+  connection.on('SessionRevoked', () => {
+    if (connection !== conn) return
+    notifySessionRevoked()
+    void stopHubConnection()
+  })
 
   // 连接走到终态断开时清掉 startPromise：包括 withAutomaticReconnect 的
   // 重连放弃与显式 stop()。此时 state 已回 Disconnected，下一次

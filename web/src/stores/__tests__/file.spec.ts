@@ -283,6 +283,14 @@ describe('useFileStore', () => {
       expect(store.isLoading).toBe(false)
     })
 
+    it('取消信号透传给目录请求', async () => {
+      mockGetDirectory.mockResolvedValue({ success: true, data: makeDir([]), timestamp: '' })
+      const controller = new AbortController()
+      await useFileStore().loadDirectory('/docs', controller.signal)
+
+      expect(mockGetDirectory).toHaveBeenCalledWith('/docs', false, controller.signal)
+    })
+
     it('接口失败时保持原有内容，isLoading 仍复位', async () => {
       mockGetDirectory.mockResolvedValue({ success: false, timestamp: '' })
       const store = useFileStore()

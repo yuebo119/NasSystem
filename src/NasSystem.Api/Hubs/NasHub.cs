@@ -16,14 +16,15 @@ using NasSystem.Infrastructure.Services;
 /// </summary>
 public sealed class NasHub : Hub
 {
-    private static readonly TimeSpan SessionValidationInterval = TimeSpan.FromSeconds(5);
+    private readonly TimeSpan _sessionValidationInterval;
     private readonly ILogger<NasHub> _logger;
     private readonly IUserRepository _users;
 
-    public NasHub(ILogger<NasHub> logger, IUserRepository users)
+    public NasHub(ILogger<NasHub> logger, IUserRepository users, TimeSpan? sessionValidationInterval = null)
     {
         _logger = logger;
         _users = users;
+        _sessionValidationInterval = sessionValidationInterval ?? TimeSpan.FromSeconds(5);
     }
 
     public override async Task OnConnectedAsync()
@@ -41,17 +42,25 @@ public sealed class NasHub : Hub
         _ = ValidateSessionLoopAsync(userId, tokenVersion);
     }
 
-    private async Task ValidateSessionLoopAsync(Guid userId, int tokenVersion)
+    internal async Task ValidateSessionLoopAsync(Guid userId, int tokenVersion)
     {
         while (!Context.ConnectionAborted.IsCancellationRequested)
         {
             try
             {
-                await Task.Delay(SessionValidationInterval, Context.ConnectionAborted);
+                await Task.Delay(_sessionValidationInterval, Context.ConnectionAborted);
                 var user = await _users.GetByIdAsync(userId, Context.ConnectionAborted);
                 if (user is null || !user.IsEnabled || user.TokenVersion != tokenVersion)
                 {
                     _logger.LogInformation("会话已撤销，断开 SignalR 连接: {ConnectionId}", Context.ConnectionId);
+                    try
+                    {
+                        await Clients.User(userId.ToString()).SendAsync("SessionRevoked", Context.ConnectionAborted);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "会话撤销推送失败，仍断开连接: {ConnectionId}", Context.ConnectionId);
+                    }
                     Context.Abort();
                     return;
                 }

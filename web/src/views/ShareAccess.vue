@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, watch, computed, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -32,13 +32,27 @@ const accessToken = ref('')
 const folderContent = ref<ShareFolderContentDto | null>(null)
 const currentPath = ref('')
 const downloading = ref(false)
+let shareGeneration = 0
+let folderGeneration = 0
+let downloadGeneration = 0
 
 // 加载分享信息
 const loadShareInfo = async () => {
+  const generation = ++shareGeneration
+  folderGeneration++
+  downloadGeneration++
+  const code = shareCode.value
   loading.value = true
   error.value = ''
+  shareInfo.value = null
+  folderContent.value = null
+  currentPath.value = ''
+  accessToken.value = ''
+  verifying.value = false
+  downloading.value = false
   try {
-    const result = await publicShareApi.getInfo(shareCode.value)
+    const result = await publicShareApi.getInfo(code)
+    if (generation !== shareGeneration || code !== shareCode.value) return
     if (result.data) {
       shareInfo.value = result.data
       // 文件夹只在确实可访问时预载内容：Internal 未登录落登录引导、
@@ -48,9 +62,11 @@ const loadShareInfo = async () => {
       }
     }
   } catch (e: any) {
-    error.value = e.message || t('shareAccess.notFound')
+    if (generation === shareGeneration && code === shareCode.value) {
+      error.value = e.message || t('shareAccess.notFound')
+    }
   } finally {
-    loading.value = false
+    if (generation === shareGeneration) loading.value = false
   }
 }
 
@@ -61,8 +77,11 @@ const verifyPassword = async () => {
     return
   }
   verifying.value = true
+  const generation = shareGeneration
+  const code = shareCode.value
   try {
-    const result = await publicShareApi.verifyPassword(shareCode.value, passwordInput.value)
+    const result = await publicShareApi.verifyPassword(code, passwordInput.value)
+    if (generation !== shareGeneration || code !== shareCode.value) return
     if (result.data?.accessToken) {
       accessToken.value = result.data.accessToken
       ElMessage.success(t('shareAccess.verifySuccess'))
@@ -71,25 +90,32 @@ const verifyPassword = async () => {
       }
     }
   } catch (e: any) {
-    ElMessage.error(e.message || t('shareAccess.wrongPassword'))
+    if (generation === shareGeneration && code === shareCode.value) {
+      ElMessage.error(e.message || t('shareAccess.wrongPassword'))
+    }
   } finally {
-    verifying.value = false
+    if (generation === shareGeneration) verifying.value = false
   }
 }
 
 // 加载文件夹内容
 const loadFolderContent = async (subPath?: string) => {
+  const generation = ++folderGeneration
+  const code = shareCode.value
   try {
     // Internal 型已登录用户走认证端点；其余（公开/密码）走公开端点
     const result = isInternalAuthenticated.value
-      ? await authenticatedShareApi.getFolderContent(shareCode.value, subPath)
-      : await publicShareApi.getFolderContent(shareCode.value, accessToken.value || undefined, subPath)
+      ? await authenticatedShareApi.getFolderContent(code, subPath)
+      : await publicShareApi.getFolderContent(code, accessToken.value || undefined, subPath)
+    if (generation !== folderGeneration || code !== shareCode.value) return
     if (result.data) {
       folderContent.value = result.data
       currentPath.value = subPath || ''
     }
-  } catch (e: any) {
-    ElMessage.error(t('shareAccess.loadFolderFailed'))
+  } catch {
+    if (generation === folderGeneration && code === shareCode.value) {
+      ElMessage.error(t('shareAccess.loadFolderFailed'))
+    }
   }
 }
 
@@ -103,14 +129,17 @@ const downloadFileName = (subPath?: string): string => {
 
 // 下载文件
 const downloadFile = async (subPath?: string) => {
+  const generation = ++downloadGeneration
+  const code = shareCode.value
   downloading.value = true
   try {
     // 两条路径都走 fetch + blob：<a href> 原生导航不可观测，token 失效或
     // 分享已删时页面内零反馈，loading 只能靠定时器假装结束（2026-10-21
     // 审计 P2）。fetch 后失败进 catch，loading 随真实请求收场
     const blob = isInternalAuthenticated.value
-      ? await authenticatedShareApi.download(shareCode.value, subPath)
-      : await publicShareApi.download(shareCode.value, accessToken.value || undefined, subPath)
+      ? await authenticatedShareApi.download(code, subPath)
+      : await publicShareApi.download(code, accessToken.value || undefined, subPath)
+    if (generation !== downloadGeneration || code !== shareCode.value) return
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
@@ -120,9 +149,11 @@ const downloadFile = async (subPath?: string) => {
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
   } catch (e: any) {
-    ElMessage.error(e.message || t('shareAccess.downloadFailed'))
+    if (generation === downloadGeneration && code === shareCode.value) {
+      ElMessage.error(e.message || t('shareAccess.downloadFailed'))
+    }
   } finally {
-    downloading.value = false
+    if (generation === downloadGeneration) downloading.value = false
   }
 }
 
@@ -164,8 +195,15 @@ const breadcrumbs = computed(() => {
   return currentPath.value.split('/')
 })
 
-onMounted(() => {
-  loadShareInfo()
+watch(shareCode, () => {
+  passwordInput.value = ''
+  void loadShareInfo()
+}, { immediate: true })
+
+onUnmounted(() => {
+  shareGeneration++
+  folderGeneration++
+  downloadGeneration++
 })
 </script>
 

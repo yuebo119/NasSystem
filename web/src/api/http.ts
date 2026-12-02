@@ -90,6 +90,8 @@ http.interceptors.response.use(
     return response.data
   },
   (error: AxiosError<ApiResponse>) => {
+    // 主动取消不是网络故障：不弹错误提示，也不触发会话失效逻辑
+    if (error.code === 'ERR_CANCELED') return Promise.reject(error)
     const { response } = error
     // 模块级无组件上下文，经 i18n 全局实例取翻译函数（locales 不反向依赖 api，无循环导入）
     const t = i18n.global.t

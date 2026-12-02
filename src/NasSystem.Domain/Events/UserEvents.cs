@@ -1,6 +1,6 @@
 // =============================================================================
 // NasSystem.Domain - UserEvents.cs
-// 用户相关领域事件（当前无订阅者——扩展点预留，见 FileEvents.cs 声明）
+// 用户相关领域事件
 // =============================================================================
 
 namespace NasSystem.Domain.Events;
@@ -22,6 +22,11 @@ public sealed record UserPasswordChangedEvent(Guid UserId) : DomainEvent;
 /// 用户角色变更事件
 /// </summary>
 public sealed record UserRoleChangedEvent(Guid UserId, UserRole OldRole, UserRole NewRole) : DomainEvent;
+
+/// <summary>
+/// 用户会话已撤销：改密、改角色或禁用账号时通知在线连接立即退出。
+/// </summary>
+public sealed record UserSessionRevokedEvent(Guid UserId) : DomainEvent;
 
 
 

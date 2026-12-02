@@ -124,8 +124,8 @@ public class UserTests
         user.UpdatePassword("newhash", "newsalt");
 
         // Assert
-        user.DomainEvents.Should().ContainSingle();
-        user.DomainEvents.First().Should().BeOfType<UserPasswordChangedEvent>();
+        user.DomainEvents.OfType<UserPasswordChangedEvent>().Should().ContainSingle();
+        user.DomainEvents.OfType<UserSessionRevokedEvent>().Should().ContainSingle();
     }
 
     #endregion
@@ -175,8 +175,9 @@ public class UserTests
         user.UpdateRole(UserRole.Admin);
 
         // Assert
-        user.DomainEvents.Should().ContainSingle();
-        var evt = user.DomainEvents.First() as UserRoleChangedEvent;
+        user.DomainEvents.OfType<UserRoleChangedEvent>().Should().ContainSingle();
+        user.DomainEvents.OfType<UserSessionRevokedEvent>().Should().ContainSingle();
+        var evt = user.DomainEvents.OfType<UserRoleChangedEvent>().Single();
         evt.Should().NotBeNull();
         evt!.OldRole.Should().Be(UserRole.User);
         evt.NewRole.Should().Be(UserRole.Admin);

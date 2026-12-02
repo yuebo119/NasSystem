@@ -113,6 +113,7 @@ public sealed class User : Entity
         TokenVersion++;
         MarkAsModified();
         AddDomainEvent(new UserPasswordChangedEvent(Id));
+        AddDomainEvent(new UserSessionRevokedEvent(Id));
     }
 
     /// <summary>
@@ -135,6 +136,7 @@ public sealed class User : Entity
         TokenVersion++;
         MarkAsModified();
         AddDomainEvent(new UserRoleChangedEvent(Id, oldRole, newRole));
+        AddDomainEvent(new UserSessionRevokedEvent(Id));
     }
 
     /// <summary>
@@ -145,6 +147,7 @@ public sealed class User : Entity
         IsEnabled = enabled;
         TokenVersion++;
         MarkAsModified();
+        AddDomainEvent(new UserSessionRevokedEvent(Id));
     }
 
     /// <summary>

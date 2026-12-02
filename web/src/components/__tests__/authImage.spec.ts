@@ -8,7 +8,7 @@
  * 这条 spec 锁住探测真的发生了、答案真的影响了展示。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 
 vi.mock('element-plus', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
@@ -67,6 +67,32 @@ describe('AuthImage 缩略图占位', () => {
 
     expect(div.querySelector('img')).not.toBeNull()
     expect(div.querySelector('.auth-image-fallback')).toBeNull()
+    unmount()
+  })
+
+  it('旧请求晚返回不得覆盖新图片或创建对象 URL', async () => {
+    const path = ref('/old.png')
+    let resolveOldResponse!: (value: unknown) => void
+    let resolveOldBlob!: (value: Blob) => void
+    const oldResponse = new Promise(resolve => { resolveOldResponse = resolve })
+    const oldBlob = new Promise<Blob>(resolve => { resolveOldBlob = resolve })
+    fetchMock.mockReturnValueOnce(oldResponse).mockResolvedValueOnce(thumbnailOk())
+    const ReactiveWrapper = defineComponent({
+      setup() {
+        return () => h(AuthImage, { path: path.value, size: 64 })
+      }
+    })
+    const { div, unmount } = await mountView(ReactiveWrapper)
+    path.value = '/new.png'
+    await flush(50)
+    resolveOldResponse({ ok: true, blob: () => oldBlob })
+    await flush(10)
+    resolveOldBlob(new Blob(['old']))
+    await flush(10)
+
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
+    expect(div.querySelector('img')?.getAttribute('src')).toBe('blob:mock')
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
     unmount()
   })
 

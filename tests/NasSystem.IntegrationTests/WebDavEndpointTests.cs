@@ -336,6 +336,19 @@ public class WebDavEndpointTests : ApiTestBase, IDisposable
         wrongName.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
+    [Fact]
+    public async Task Move_WhenSourceMissing_DoesNotReturnFakeSuccess()
+    {
+        var (username, _) = await SeedDavUserAsync();
+        await EnsureClassPoolAsync();
+        var request = CreateDavRequest(new HttpMethod("MOVE"), $"/dav/{PathPrefix}-missing.txt", username);
+        request.Headers.Add("Destination", $"/dav/{PathPrefix}-target.txt");
+
+        var response = await Client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
     [Theory]
     [InlineData("MOVE")]
     [InlineData("COPY")]

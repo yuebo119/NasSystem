@@ -1,4 +1,5 @@
 import http from './http'
+import { encodePathSegments } from '@/utils/url'
 
 // 分享访问类型
 export enum ShareAccessType {
@@ -132,8 +133,8 @@ export const authenticatedShareApi = {
   // 认证下载：单文件走 Range 流式响应，文件夹走 ZipDirectoryResult
   async download(shareCode: string, subPath?: string): Promise<Blob> {
     const token = localStorage.getItem('token')
-    let url = `/api/v1/file-shares/${shareCode}/download`
-    if (subPath) url += `/${subPath}`
+    let url = `/api/v1/file-shares/${encodeURIComponent(shareCode)}/download`
+    if (subPath) url += `/${encodePathSegments(subPath).replace(/^\//, '')}`
     const response = await fetch(url, {
       headers: token ? { Authorization: `Bearer ${token}` } : {}
     })
@@ -145,8 +146,8 @@ export const authenticatedShareApi = {
 
   // 认证浏览分享文件夹（密码型分享仍要求 accessToken，认证身份不豁免密码校验）
   getFolderContent: (shareCode: string, subPath?: string, token?: string) => {
-    let url = `/file-shares/${shareCode}/files`
-    if (subPath) url += `/${subPath}`
+    let url = `/file-shares/${encodeURIComponent(shareCode)}/files`
+    if (subPath) url += `/${encodePathSegments(subPath).replace(/^\//, '')}`
     const params: Record<string, string> = {}
     if (token) params.token = token
     return http.get<ShareFolderContentDto>(url, { params })
@@ -165,8 +166,8 @@ export const publicShareApi = {
 
   // 获取下载链接
   getDownloadUrl: (shareCode: string, token?: string, subPath?: string) => {
-    let url = `/api/v1/public-shares/${shareCode}/download`
-    if (subPath) url += `/${subPath}`
+    let url = `/api/v1/public-shares/${encodeURIComponent(shareCode)}/download`
+    if (subPath) url += `/${encodePathSegments(subPath).replace(/^\//, '')}`
     if (token) url += `?token=${encodeURIComponent(token)}`
     return url
   },
@@ -186,8 +187,8 @@ export const publicShareApi = {
 
   // 获取文件夹内容
   getFolderContent: (shareCode: string, token?: string, subPath?: string) => {
-    let url = `/public-shares/${shareCode}/files`
-    if (subPath) url += `/${subPath}`
+    let url = `/public-shares/${encodeURIComponent(shareCode)}/files`
+    if (subPath) url += `/${encodePathSegments(subPath).replace(/^\//, '')}`
     const params: Record<string, string> = {}
     if (token) params.token = token
     return http.get<ShareFolderContentDto>(url, { params })

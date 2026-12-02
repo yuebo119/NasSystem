@@ -46,6 +46,13 @@ describe('fileApi.upload', () => {
     expect(snapshot.indexOf('overwrite=true')).toBeLessThan(snapshot.findIndex(s => s.startsWith('file=')))
   })
 
+  it('AbortSignal 原样传给请求，取消可终止上传', async () => {
+    const controller = new AbortController()
+    await fileApi.upload(new File(['x'], 'a.txt'), '/docs', undefined, false, controller.signal)
+
+    expect(httpPost.mock.calls[0][2].signal).toBe(controller.signal)
+  })
+
   it('path 与 overwrite 都先于 file（后端流式解析的字段顺序契约）', async () => {
     await fileApi.upload(new File(['x'], 'a.txt'), '/docs', undefined, true)
 

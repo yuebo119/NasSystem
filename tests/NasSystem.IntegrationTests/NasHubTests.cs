@@ -3,13 +3,19 @@ namespace NasSystem.IntegrationTests;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection;
 using FluentAssertions;
 using NasSystem.Api.Hubs;
 using NasSystem.Application.Notifications;
 using Xunit;
 
-public class NasHubTests
+public class NasHubTests : ApiTestBase
 {
+    public NasHubTests(NasSystemWebApplicationFactory factory) : base(factory)
+    {
+        factory.EnsureDatabaseCreated();
+    }
+
     [Fact]
     public async Task SubscribeToPath_UsesUserScopedGroup()
     {
@@ -53,15 +59,63 @@ public class NasHubTests
         clients.Proxy.Events.Should().Equal("FileChanged", "FileChanged");
     }
 
+    [Fact]
+    public async Task SessionRevoked_NotifiesOnlyAffectedUser()
+    {
+        var clients = new RecordingClients();
+        var handler = new UserSessionRevokedHandler(new TestHubContext(clients));
+        var userId = Guid.NewGuid();
+
+        await handler.HandleAsync(new NasSystem.Domain.Events.UserSessionRevokedEvent(userId));
+
+        clients.RequestedUsers.Should().Equal(userId.ToString());
+        clients.Proxy.Events.Should().Equal("SessionRevoked");
+    }
+
+    [Fact]
+    public async Task SessionPolling_WhenRevoked_SendsEventAndAbortsConnection()
+    {
+        var username = "hub-revoke-" + Guid.NewGuid().ToString("N")[..6];
+        await GetAuthTokenAsync(username);
+        Guid userId;
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<NasSystem.Domain.Repositories.IUserRepository>();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<NasSystem.Domain.Common.IUnitOfWork>();
+            var user = (await users.GetAllAsync()).Single(u => u.Username == username);
+            user.UpdateRole(NasSystem.Domain.Enums.UserRole.Admin);
+            await users.UpdateAsync(user);
+            await unitOfWork.SaveChangesAsync();
+            userId = user.Id;
+        }
+        var clients = new RecordingClients();
+        var context = new TestHubCallerContext(userId.ToString(), "revoked-connection");
+        using var validationScope = Factory.Services.CreateScope();
+        var hub = new NasHub(MockLogger.Instance,
+            validationScope.ServiceProvider.GetRequiredService<NasSystem.Domain.Repositories.IUserRepository>(),
+            TimeSpan.FromMilliseconds(5))
+        {
+            Context = context,
+            Clients = clients
+        };
+
+        await hub.ValidateSessionLoopAsync(userId, tokenVersion: 0);
+
+        context.WasAborted.Should().BeTrue();
+        clients.RequestedUsers.Should().Equal(userId.ToString());
+        clients.Proxy.Events.Should().Equal("SessionRevoked");
+    }
+
     private sealed class TestHubCallerContext(string userIdentifier, string connectionId) : HubCallerContext
     {
+        public bool WasAborted { get; private set; }
         public override string UserIdentifier => userIdentifier;
         public override string ConnectionId => connectionId;
         public override ClaimsPrincipal? User { get; } = new();
         public override IDictionary<object, object?> Items { get; } = new Dictionary<object, object?>();
         public override IFeatureCollection Features { get; } = new FeatureCollection();
         public override CancellationToken ConnectionAborted => CancellationToken.None;
-        public override void Abort() { }
+        public override void Abort() => WasAborted = true;
     }
 
     private sealed class RecordingGroups : IGroupManager
@@ -76,10 +130,14 @@ public class NasHubTests
             Task.CompletedTask;
     }
 
-    private sealed class RecordingClients : IHubClients
+    private sealed class RecordingClients : IHubClients, IHubCallerClients
     {
         public List<string> RequestedGroups { get; } = [];
+        public List<string> RequestedUsers { get; } = [];
         public RecordingProxy Proxy { get; } = new();
+        public IClientProxy Caller => throw new NotSupportedException();
+        public IClientProxy Others => throw new NotSupportedException();
+        public IClientProxy OthersInGroup(string groupName) => throw new NotSupportedException();
         public IClientProxy Group(string groupName)
         {
             RequestedGroups.Add(groupName);
@@ -91,7 +149,11 @@ public class NasHubTests
         public IClientProxy Clients(IReadOnlyList<string> stringIds) => throw new NotSupportedException();
         public IClientProxy GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => throw new NotSupportedException();
         public IClientProxy Groups(IReadOnlyList<string> groupNames) => throw new NotSupportedException();
-        public IClientProxy User(string userId) => throw new NotSupportedException();
+        public IClientProxy User(string userId)
+        {
+            RequestedUsers.Add(userId);
+            return Proxy;
+        }
         public IClientProxy Users(IReadOnlyList<string> userIds) => throw new NotSupportedException();
     }
 
