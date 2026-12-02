@@ -46,6 +46,11 @@ describe('mediaApi', () => {
     expect(mockGet).toHaveBeenCalledWith('/media', { params: { type: 'video' } })
   })
 
+  it('getStreamUrl 按段编码特殊字符路径', () => {
+    expect(mediaApi.getStreamUrl('/影片/EP#1?.mp4'))
+      .toBe('/api/v1/media/stream/%E5%BD%B1%E7%89%87/EP%231%3F.mp4')
+  })
+
   it('getMetadata 用 POST 传 paths 数组', async () => {
     mockPost.mockResolvedValue({ success: true, data: [] } as never)
 

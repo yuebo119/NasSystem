@@ -17,6 +17,7 @@ import {
 } from '@element-plus/icons-vue'
 import { formatSize, getPoolStatusInfo, getFileIcon, getFileIconColor, formatDate, getUsageColor, getFileCategoryColor } from '@/utils/format'
 import { useIsMobile } from '@/utils/useIsMobile'
+import { encodePathSegments } from '@/utils/url'
 import { fileShareApi } from '@/api/fileShare'
 import type { SystemStatus, SystemInfo, FileStatistics } from '@/types'
 
@@ -70,12 +71,12 @@ const fileStore = useFileStore()
 
 function openRecentItem(item: any) {
   if (item.isFolder) {
-    router.push(`/files${item.path}`)
+    router.push(`/files${encodePathSegments(item.path)}`)
     return
   }
   const parentPath = item.path.substring(0, item.path.lastIndexOf('/')) || '/'
   fileStore.setFocusItem(item.id)
-  router.push(`/files${parentPath}`)
+  router.push(`/files${encodePathSegments(parentPath)}`)
 }
 
 // 存储池"设为默认"（管理员快捷操作，与存储管理页同款能力）

@@ -227,5 +227,20 @@ describe('Dashboard 视图层契约', () => {
       expect(router.currentRoute.value.path).toBe('/files/docs/deep')
       unmount()
     })
+
+    it('目录名含 # 时按段编码跳转，不被当成 URL 片段', async () => {
+      mockRecent.mockImplementation(() => ok([
+        { id: 'd2', name: 'a#b', path: '/a#b', isFolder: true, sizeBytes: 0 }
+      ]))
+
+      const { div, unmount, router } = await mountDashboard()
+      ;(div.querySelector('.recent-item') as HTMLElement).click()
+      await flush()
+
+      expect(router.currentRoute.value.fullPath).toBe('/files/a%23b')
+      // mountView 用兜底路由 :pathMatch*，解码后应还原为原文件名
+      expect(router.currentRoute.value.params.pathMatch).toEqual(['files', 'a#b'])
+      unmount()
+    })
   })
 })

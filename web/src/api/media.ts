@@ -1,4 +1,5 @@
 import http from './http'
+import { encodePathSegments } from '@/utils/url'
 import type { ApiResponse, PagedResult, MediaItem, MediaMetadata } from '@/types'
 
 export type MediaType = 'image' | 'video' | 'audio'
@@ -40,5 +41,6 @@ export const mediaApi = {
 
   // HLS 播放流 URL：首次请求触发 ffmpeg 按需转码，之后命中缓存。
   // 分片与播放列表由 query 寻址（variant/segment），播放器只挂这个基础 URL
-  getStreamUrl: (path: string): string => `/api/v1/media/stream/${path.replace(/^\//, '')}`
+  getStreamUrl: (path: string): string =>
+    `/api/v1/media/stream/${encodePathSegments(path).replace(/^\//, '')}`
 }

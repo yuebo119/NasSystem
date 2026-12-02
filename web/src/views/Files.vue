@@ -22,6 +22,7 @@ import {
 } from '@element-plus/icons-vue'
 import type { FileItem, FileVersion, OcrText, VersionComparison } from '@/types'
 import { formatSize, formatDate, getFileIcon, getFileIconColor } from '@/utils/format'
+import { encodePathSegments } from '@/utils/url'
 import { createPreviewUrlManager } from '@/utils/previewUrl'
 import OcrImageViewer from '@/components/OcrImageViewer.vue'
 import DirectoryBrowserDialog from '@/components/DirectoryBrowserDialog.vue'
@@ -191,7 +192,7 @@ watch(
 // 导航到文件夹
 function navigateToFolder(item: FileItem) {
   if (item.isFolder) {
-    router.push(`/files${item.path}`)
+    router.push(`/files${encodePathSegments(item.path)}`)
   } else {
     // 预览文件
     openPreview(item)
@@ -200,13 +201,13 @@ function navigateToFolder(item: FileItem) {
 
 // 面包屑导航
 function navigateToBreadcrumb(path: string) {
-  router.push(`/files${path}`)
+  router.push(`/files${encodePathSegments(path)}`)
 }
 
 // 返回上级目录
 function goBack() {
   const parentPath = fileStore.directoryContent?.parentPath || '/'
-  router.push(`/files${parentPath}`)
+  router.push(`/files${encodePathSegments(parentPath)}`)
 }
 
 // 创建文件夹
@@ -561,7 +562,7 @@ async function goToSearchResult(item: FileItem) {
   searchDialogVisible.value = false
   if (item.isFolder) {
     // 如果是文件夹，直接打开
-    router.push(`/files${item.path}`)
+    router.push(`/files${encodePathSegments(item.path)}`)
   } else {
     // 如果是文件，跳转到文件所在目录并聚焦该文件
     const parentPath = item.path.substring(0, item.path.lastIndexOf('/')) || '/'
@@ -573,7 +574,7 @@ async function goToSearchResult(item: FileItem) {
     } else {
       // 跳转到目标目录，设置 focusItemId 让 watch 处理聚焦
       fileStore.setFocusItem(item.id)
-      router.push(`/files${parentPath}`)
+      router.push(`/files${encodePathSegments(parentPath)}`)
     }
   }
 }
