@@ -7,7 +7,7 @@
  * 走查实证：5 张图 5 个 401，只剩 alt 文字）。改 fetch 拿 blob 转
  * 对象 URL；路径切换与组件卸载时 revoke，防连续翻页堆对象 URL。
  */
-import { ref, watch, onUnmounted } from 'vue'
+import { ref, watch, onUnmounted, computed } from 'vue'
 import { Picture } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
 
@@ -25,6 +25,9 @@ const failed = ref(false)
 // 失败原因是否"格式不支持"：探一次 /thumbnails/supported 区分永久不支持
 // 与瞬时失败，占位图标给对应说明，用户不至于以为图碎了
 const unsupported = ref(false)
+const fallbackAttrs = computed(() => ({
+  title: unsupported.value ? t('filesView.thumbnailUnsupported') : t('filesView.thumbnailFailed')
+}))
 let currentUrl = ''
 
 async function load() {
@@ -84,8 +87,7 @@ onUnmounted(() => {
 
 <template>
   <img v-if="objectUrl" :src="objectUrl" loading="lazy" :alt="path.split('/').pop() ?? path" />
-  <el-icon v-else-if="failed" :size="32" class="auth-image-fallback"
-    :title="unsupported ? t('filesView.thumbnailUnsupported') : t('filesView.thumbnailFailed')">
+  <el-icon v-else-if="failed" v-bind="fallbackAttrs" :size="32" class="auth-image-fallback">
     <Picture />
   </el-icon>
 </template>

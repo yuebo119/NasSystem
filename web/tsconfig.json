@@ -34,6 +34,21 @@
       "@/*": ["./src/*"]
     }
   },
+  // TypeScript 7.1 content mapper：原生 tsc 通过它把 .vue 转成虚拟 TypeScript。
+  // 当前为实验性 alpha 工具链，版本在 package.json 精确钉住；--runExternalCode
+  // 是 TypeScript 执行 mapper 的显式开关。v4 起模板检查随脚本语言设置，
+  // 不再支持 vueCompilerOptions.strictTemplates。
+  "contentMappers": [
+    {
+      "package": "@vue/content-mapper",
+      "extensions": [".vue"],
+      "options": {
+        "target": 3.5,
+        "languageFeatures": false,
+        "fallthroughAttributes": true
+      }
+    }
+  ],
   "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

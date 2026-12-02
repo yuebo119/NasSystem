@@ -117,7 +117,7 @@ loadSwitch()
             <el-button :icon="FolderOpened" @click="browseVisible = true">{{ $t('ocr.browseDir') }}</el-button>
           </template>
         </el-input>
-        <el-checkbox v-model="batchForm.force">{{ $t('ocr.force') }}</el-checkbox>
+        <el-checkbox :model-value="batchForm.force" @update:model-value="batchForm.force = Boolean($event)">{{ $t('ocr.force') }}</el-checkbox>
         <el-button type="primary" :loading="batching" @click="runBatch">
           {{ $t('ocr.runBatch') }}
         </el-button>

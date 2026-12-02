@@ -594,10 +594,10 @@ onMounted(() => loadData())
     </div>
 
     <!-- 编辑分享抽屉 -->
-    <el-drawer v-model="editDialogVisible" :title="t('shares.editShare')" :size="drawerSize('420px', '38vw', '560px')" :mask-closable="false">
+    <el-drawer v-model="editDialogVisible" :title="t('shares.editShare')" :size="drawerSize('420px', '38vw', '560px')" :close-on-click-modal="false">
       <el-form v-if="editTarget" label-position="top">
         <el-form-item :label="t('shares.accessType')">
-          <el-radio-group v-model="editForm.accessType">
+          <el-radio-group :model-value="editForm.accessType" @update:model-value="editForm.accessType = $event as ShareAccessType">
             <el-radio :value="0">{{ t('shares.public') }}</el-radio>
             <el-radio :value="1">{{ t('shares.hasPassword') }}</el-radio>
             <el-radio :value="2">{{ t('shares.internalOnly') }}</el-radio>
@@ -607,14 +607,14 @@ onMounted(() => loadData())
           <el-input v-model="editPassword" :placeholder="t('shares.keepPassword')" show-password />
         </el-form-item>
         <el-form-item :label="t('filesView.permissionLabel')">
-          <el-radio-group v-model="editForm.permission">
+          <el-radio-group :model-value="editForm.permission" @update:model-value="editForm.permission = $event as PermissionLevel">
             <el-radio :value="PermissionLevel.Read">{{ $t('filesView.readOnly') }}</el-radio>
             <el-radio :value="PermissionLevel.ReadWrite">{{ $t('filesView.readWrite') }}</el-radio>
             <el-radio :value="PermissionLevel.FullControl">{{ $t('filesView.fullControl') }}</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item :label="t('shares.expiresAt')">
-          <el-radio-group v-model="editExpiresOption">
+          <el-radio-group :model-value="editExpiresOption" @update:model-value="editExpiresOption = $event as string">
             <el-radio value="keep">{{ t('shares.keepCurrent') }}</el-radio>
             <el-radio value="clear">{{ t('shares.neverExpire') }}</el-radio>
             <el-radio value="7d">7{{ t('shares.days') }}</el-radio>
@@ -630,7 +630,7 @@ onMounted(() => loadData())
           />
         </el-form-item>
         <el-form-item :label="t('shares.downloadLimit')">
-          <el-radio-group v-model="editMaxDownloadsOption">
+          <el-radio-group :model-value="editMaxDownloadsOption" @update:model-value="editMaxDownloadsOption = $event as string">
             <el-radio value="keep">{{ t('shares.keepCurrent') }}</el-radio>
             <el-radio value="clear">{{ t('common.unlimited') }}</el-radio>
             <el-radio value="10">10{{ t('shares.times') }}</el-radio>
@@ -638,7 +638,7 @@ onMounted(() => loadData())
           </el-radio-group>
         </el-form-item>
         <el-form-item :label="t('common.status')">
-          <el-switch v-model="editForm.isEnabled" :active-text="t('common.enabled')" :inactive-text="t('common.disabled')" />
+          <el-switch :model-value="editForm.isEnabled" @update:model-value="editForm.isEnabled = Boolean($event)" :active-text="t('common.enabled')" :inactive-text="t('common.disabled')" />
         </el-form-item>
         <!-- 重新生成分享码：旧链接立即失效，用于泄露后止损 -->
         <el-form-item :label="t('shares.shareCode')">
@@ -657,7 +657,7 @@ onMounted(() => loadData())
     </el-drawer>
 
     <!-- 新建分享抽屉：文件选择 + 全部字段（与文件页创建侧同款字段集） -->
-    <el-drawer v-model="createDialogVisible" :title="t('shares.createShare')" :size="drawerSize('420px', '38vw', '560px')" :mask-closable="false">
+    <el-drawer v-model="createDialogVisible" :title="t('shares.createShare')" :size="drawerSize('420px', '38vw', '560px')" :close-on-click-modal="false">
       <!-- 创建成功：展示链接与配置摘要，可复制 -->
       <div v-if="createResult" class="create-result">
         <el-alert type="success" :closable="false" show-icon>
@@ -709,7 +709,7 @@ onMounted(() => loadData())
         </el-form-item>
 
         <el-form-item :label="t('shares.accessType')">
-          <el-radio-group v-model="createForm.accessType">
+          <el-radio-group :model-value="createForm.accessType" @update:model-value="createForm.accessType = $event as ShareAccessType">
             <el-radio :value="0">{{ t('shares.public') }}</el-radio>
             <el-radio :value="1">{{ t('shares.hasPassword') }}</el-radio>
             <el-radio :value="2">{{ t('shares.internalOnly') }}</el-radio>
@@ -719,14 +719,14 @@ onMounted(() => loadData())
           <el-input v-model="createForm.password" show-password :placeholder="t('filesView.passwordSetPlaceholder')" />
         </el-form-item>
         <el-form-item :label="t('filesView.permissionLabel')">
-          <el-radio-group v-model="createForm.permission">
+          <el-radio-group :model-value="createForm.permission" @update:model-value="createForm.permission = $event as PermissionLevel">
             <el-radio :value="PermissionLevel.Read">{{ $t('filesView.readOnly') }}</el-radio>
             <el-radio :value="PermissionLevel.ReadWrite">{{ $t('filesView.readWrite') }}</el-radio>
             <el-radio :value="PermissionLevel.FullControl">{{ $t('filesView.fullControl') }}</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item :label="t('shares.expiresAt')">
-          <el-radio-group v-model="createForm.expiresOption">
+          <el-radio-group :model-value="createForm.expiresOption" @update:model-value="createForm.expiresOption = $event as string">
             <el-radio value="never">{{ $t('filesView.neverExpire') }}</el-radio>
             <el-radio value="1d">{{ $t('filesView.oneDay') }}</el-radio>
             <el-radio value="7d">{{ $t('filesView.sevenDays') }}</el-radio>
@@ -742,7 +742,7 @@ onMounted(() => loadData())
           />
         </el-form-item>
         <el-form-item :label="t('shares.downloadLimit')">
-          <el-radio-group v-model="createForm.maxDownloadsOption">
+          <el-radio-group :model-value="createForm.maxDownloadsOption" @update:model-value="createForm.maxDownloadsOption = $event as string">
             <el-radio value="unlimited">{{ $t('filesView.unlimited') }}</el-radio>
             <el-radio value="1">{{ $t('filesView.once') }}</el-radio>
             <el-radio value="10">{{ $t('filesView.times10') }}</el-radio>
@@ -751,7 +751,8 @@ onMounted(() => loadData())
           </el-radio-group>
           <el-input-number
             v-if="createForm.maxDownloadsOption === 'custom'"
-            v-model="createForm.customMaxDownloads"
+            :model-value="createForm.customMaxDownloads"
+            @update:model-value="createForm.customMaxDownloads = $event == null ? null : Number($event)"
             :min="1"
             :max="10000"
             style="margin-top: 8px; width: 100%"

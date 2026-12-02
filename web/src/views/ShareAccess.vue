@@ -231,15 +231,16 @@ onMounted(() => {
               <el-icon :size="20"><Lock /></el-icon>
               <span>{{ $t('shareAccess.passwordRequired') }}</span>
             </div>
-            <el-input 
-              v-model="passwordInput" 
-              type="password" 
-              :placeholder="$t('shareAccess.passwordPlaceholder')"
-              size="large"
-              @keyup.enter="verifyPassword"
-              show-password
-              class="password-input"
-            />
+    <div class="password-input-wrapper" @keyup.enter="verifyPassword">
+      <el-input
+        v-model="passwordInput"
+        type="password"
+        :placeholder="$t('shareAccess.passwordPlaceholder')"
+        size="large"
+        show-password
+        class="password-input"
+      />
+    </div>
             <el-button 
               type="primary" 
               size="large" 

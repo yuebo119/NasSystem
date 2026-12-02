@@ -34,7 +34,7 @@ if %errorlevel% neq 0 (
 echo [2/4] 正在安装前端依赖...
 cd web
 if not exist node_modules (
-    call npm install
+    call npm install --legacy-peer-deps
     if %errorlevel% neq 0 (
         echo [错误] 前端依赖安装失败
         cd ..

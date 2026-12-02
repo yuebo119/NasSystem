@@ -155,7 +155,9 @@ dotnet run
 **前端:**
 ```bash
 cd web
-npm install
+# TypeScript 7.1 beta 与 Pinia 4.1 的可选类型 peer 范围冲突，需跳过 peer 解析；
+# 运行依赖不受影响，类型检查由 tsc + @vue/content-mapper 执行。
+npm install --legacy-peer-deps
 npm run dev
 # 前端运行在 http://localhost:6060
 ```

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
+import { Warning } from '@element-plus/icons-vue'
 
 const router = useRouter()
 </script>

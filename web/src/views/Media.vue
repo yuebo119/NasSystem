@@ -556,7 +556,7 @@ const typeTabs: { key: MediaType; labelKey: string; icon: typeof Picture }[] = [
     <div class="media-header">
       <div class="page-header"><h1>{{ $t('media.title') }}</h1></div>
       <div class="media-filters">
-        <el-radio-group v-model="activeType" size="large">
+        <el-radio-group :model-value="activeType" @update:model-value="activeType = $event as MediaType" size="large">
           <el-radio-button v-for="tab in typeTabs" :key="tab.key" :value="tab.key">
             <el-icon style="vertical-align: -2px; margin-right: 4px"><component :is="tab.icon" /></el-icon>
             {{ $t(tab.labelKey) }}
@@ -579,14 +579,15 @@ const typeTabs: { key: MediaType; labelKey: string; icon: typeof Picture }[] = [
 
     <!-- 语义搜图（仅图片 tab；模型未就位时后端明确提示） -->
     <div v-if="activeType === 'image'" class="semantic-bar">
-      <el-input
-        v-model="semanticQuery"
-        :placeholder="$t('media.semanticPlaceholder')"
-        clearable
-        style="max-width: 420px"
-        @keyup.enter="runSemanticSearch"
-        @clear="clearSemanticSearch"
-      />
+      <div class="semantic-search-input" @keyup.enter="runSemanticSearch">
+        <el-input
+          v-model="semanticQuery"
+          :placeholder="$t('media.semanticPlaceholder')"
+          clearable
+          style="max-width: 420px"
+          @clear="clearSemanticSearch"
+        />
+      </div>
       <el-button
         type="primary"
         :loading="semanticSearching"
@@ -691,7 +692,7 @@ const typeTabs: { key: MediaType; labelKey: string; icon: typeof Picture }[] = [
       v-model="previewVisible"
       :title="previewItem?.name ?? ''"
       :size="drawerSize('560px', '60vw', '760px')"
-      :mask-closable="false"
+      :close-on-click-modal="false"
       @closed="closePreview"
     >
       <div v-if="previewItem" class="media-preview">

@@ -20,7 +20,7 @@ const updating = ref(false)
 // 模态统一右侧抽屉：窄屏全宽，宽屏 clamp 随视口连续缩放
 const drawerSize = useDrawerSize()
 
-const poolForm = ref({ name: '', mountPath: '', description: '', maxCapacityGB: 0 })
+const poolForm = ref({ name: '', mountPath: '', description: '', maxCapacityGB: 0 as number | null })
 
 // 目录浏览相关
 const browsingPath = ref('')
@@ -101,8 +101,9 @@ const handleCreate = async () => {
   if (!poolForm.value.mountPath.trim()) { ElMessage.warning(t('storage.pathRequired')); return }
   creating.value = true
   try {
-    const maxCapacityBytes = poolForm.value.maxCapacityGB > 0 
-      ? poolForm.value.maxCapacityGB * 1024 * 1024 * 1024 
+    const maxCapacityGB = poolForm.value.maxCapacityGB
+    const maxCapacityBytes = maxCapacityGB != null && maxCapacityGB > 0
+      ? maxCapacityGB * 1024 * 1024 * 1024
       : undefined
     const result = await storageApi.createPool({
       name: poolForm.value.name.trim(),
@@ -131,8 +132,9 @@ const handleUpdate = async () => {
   if (!poolForm.value.name.trim()) { ElMessage.warning(t('storage.nameRequired')); return }
   updating.value = true
   try {
-    const maxCapacityBytes = poolForm.value.maxCapacityGB > 0 
-      ? poolForm.value.maxCapacityGB * 1024 * 1024 * 1024 
+    const maxCapacityGB = poolForm.value.maxCapacityGB
+    const maxCapacityBytes = maxCapacityGB != null && maxCapacityGB > 0
+      ? maxCapacityGB * 1024 * 1024 * 1024
       : 0  // 0 means no limit
     const result = await storageApi.updatePool(editingPool.value.id, {
       name: poolForm.value.name.trim(),
@@ -282,7 +284,7 @@ onMounted(() => loadData())
     </div>
 
     <!-- 新建存储池抽屉 -->
-    <el-drawer v-model="createDialogVisible" :title="t('storage.createPool')" :size="drawerSize('420px', '38vw', '560px')" :mask-closable="false">
+    <el-drawer v-model="createDialogVisible" :title="t('storage.createPool')" :size="drawerSize('420px', '38vw', '560px')" :close-on-click-modal="false">
       <el-form :model="poolForm" label-position="top">
         <el-form-item :label="t('storage.poolName')" required>
           <el-input v-model="poolForm.name" :placeholder="t('storage.poolNamePlaceholder')" maxlength="50" show-word-limit />
@@ -295,7 +297,7 @@ onMounted(() => loadData())
           <div class="form-tip"><el-icon><InfoFilled /></el-icon><span>{{ t('storage.selectDirHint') }}</span></div>
         </el-form-item>
         <el-form-item :label="t('storage.maxCapacity')">
-          <el-input-number v-model="poolForm.maxCapacityGB" :min="0" :max="102400" :step="10" :placeholder="t('storage.noLimitHint')" style="width: 100%" />
+          <el-input-number :model-value="poolForm.maxCapacityGB" @update:model-value="poolForm.maxCapacityGB = $event == null ? null : Number($event)" :min="0" :max="102400" :step="10" :placeholder="t('storage.noLimitHint')" style="width: 100%" />
           <div class="form-tip"><el-icon><InfoFilled /></el-icon><span>{{ t('storage.noLimitHint') }}</span></div>
         </el-form-item>
         <el-form-item :label="t('storage.description')">
@@ -309,7 +311,7 @@ onMounted(() => loadData())
     </el-drawer>
 
     <!-- 编辑存储池抽屉 -->
-    <el-drawer v-model="editDialogVisible" :title="t('storage.editPool')" :size="drawerSize('420px', '38vw', '560px')" :mask-closable="false">
+    <el-drawer v-model="editDialogVisible" :title="t('storage.editPool')" :size="drawerSize('420px', '38vw', '560px')" :close-on-click-modal="false">
       <el-form :model="poolForm" label-position="top">
         <el-form-item :label="t('storage.poolName')" required>
           <el-input v-model="poolForm.name" :placeholder="t('storage.poolName')" maxlength="50" show-word-limit />
@@ -319,7 +321,7 @@ onMounted(() => loadData())
           <div class="form-tip warning"><el-icon><Warning /></el-icon><span>{{ t('storage.pathCannotModify') }}</span></div>
         </el-form-item>
         <el-form-item :label="t('storage.maxCapacity')">
-          <el-input-number v-model="poolForm.maxCapacityGB" :min="0" :max="102400" :step="10" :placeholder="t('storage.cancelLimitHint')" style="width: 100%" />
+          <el-input-number :model-value="poolForm.maxCapacityGB" @update:model-value="poolForm.maxCapacityGB = $event == null ? null : Number($event)" :min="0" :max="102400" :step="10" :placeholder="t('storage.cancelLimitHint')" style="width: 100%" />
           <div class="form-tip"><el-icon><InfoFilled /></el-icon><span>{{ t('storage.cancelLimitHint') }}</span></div>
         </el-form-item>
         <el-form-item :label="t('storage.description')">
@@ -333,7 +335,7 @@ onMounted(() => loadData())
     </el-drawer>
 
     <!-- 目录选择抽屉 -->
-    <el-drawer v-model="pathDialogVisible" :title="t('storage.selectPath')" :size="drawerSize('520px', '46vw', '760px')" :mask-closable="false">
+    <el-drawer v-model="pathDialogVisible" :title="t('storage.selectPath')" :size="drawerSize('520px', '46vw', '760px')" :close-on-click-modal="false">
       <div class="path-browser">
         <div class="browser-header">
           <el-button :icon="Back" :disabled="!parentPath && !browsingPath" @click="goToParent" size="small">{{ t('storage.goBack') }}</el-button>

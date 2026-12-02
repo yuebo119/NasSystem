@@ -307,7 +307,7 @@ onMounted(loadSnapshots)
     />
 
     <!-- 创建快照对话框 -->
-    <el-drawer v-model="createDialogVisible" :title="$t('snapshot.create')" :size="drawerSize('420px', '38vw', '560px')" :mask-closable="false">
+    <el-drawer v-model="createDialogVisible" :title="$t('snapshot.create')" :size="drawerSize('420px', '38vw', '560px')" :close-on-click-modal="false">
       <el-form label-position="top">
         <el-form-item :label="$t('snapshot.rootPath')" required>
           <el-input v-model="createForm.rootPath" placeholder="/">
@@ -369,7 +369,7 @@ onMounted(loadSnapshots)
     </el-drawer>
 
     <!-- 对比对话框 -->
-    <el-drawer v-model="diffDialogVisible" :title="$t('snapshot.compare')" :size="drawerSize('560px', '60vw', '720px')" :mask-closable="false">
+    <el-drawer v-model="diffDialogVisible" :title="$t('snapshot.compare')" :size="drawerSize('560px', '60vw', '720px')" :close-on-click-modal="false">
       <div class="diff-picker">
         <el-select v-model="diffBaseId" :placeholder="$t('snapshot.baseSnapshot')">
           <el-option
@@ -407,7 +407,7 @@ onMounted(loadSnapshots)
           <el-tag type="info" size="large">
             {{ $t('snapshot.kindUnchanged') }} {{ diffResult.unchangedCount }}
           </el-tag>
-          <el-checkbox v-model="diffOnlyChanged" class="diff-filter">
+          <el-checkbox :model-value="diffOnlyChanged" @update:model-value="diffOnlyChanged = Boolean($event)" class="diff-filter">
             {{ $t('snapshot.onlyChanged') }}
           </el-checkbox>
         </div>

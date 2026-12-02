@@ -39,7 +39,7 @@ const newUser = ref({
   displayName: '',
   email: '',
   role: 'User',
-  quotaGB: 0
+  quotaGB: 0 as number | null
 })
 
 const editUser = ref<UserType | null>(null)
@@ -48,7 +48,7 @@ const editForm = ref({
   email: '',
   role: '',
   isEnabled: true,
-  quotaGB: 0
+  quotaGB: 0 as number | null
 })
 
 const resetPasswordForm = ref({
@@ -137,7 +137,8 @@ const handleCreateUser = async () => {
 
   creating.value = true
   try {
-    const quotaBytes = newUser.value.quotaGB > 0 ? newUser.value.quotaGB * 1024 * 1024 * 1024 : undefined
+    const quotaGB = newUser.value.quotaGB
+    const quotaBytes = quotaGB != null && quotaGB > 0 ? quotaGB * 1024 * 1024 * 1024 : undefined
     const response = await userApi.createUser({
       username: newUser.value.username.trim(),
       password: newUser.value.password,
@@ -180,7 +181,8 @@ const handleUpdateUser = async () => {
 
   updating.value = true
   try {
-    const quotaBytes = editForm.value.quotaGB > 0 ? editForm.value.quotaGB * 1024 * 1024 * 1024 : 0
+    const quotaGB = editForm.value.quotaGB
+    const quotaBytes = quotaGB != null && quotaGB > 0 ? quotaGB * 1024 * 1024 * 1024 : 0
     const response = await userApi.updateUser(editUser.value.id, {
       displayName: editForm.value.displayName.trim() || undefined,
       email: editForm.value.email.trim() || undefined,
@@ -308,8 +310,8 @@ onMounted(() => {
     </div>
 
     <!-- 搜索栏 -->
-    <div class="search-bar">
-      <el-input v-model="searchTerm" :placeholder="t('users.searchPlaceholder')" :prefix-icon="Search" clearable @keyup.enter="handleSearch" @clear="handleSearch" style="width: 300px" />
+    <div class="search-bar" @keyup.enter="handleSearch">
+      <el-input v-model="searchTerm" :placeholder="t('users.searchPlaceholder')" :prefix-icon="Search" clearable @clear="handleSearch" style="width: 300px" />
     </div>
 
     <!-- 用户列表 -->
@@ -386,7 +388,7 @@ onMounted(() => {
     </div>
 
     <!-- 创建用户对话框 -->
-    <el-drawer v-model="createDialogVisible" :title="t('users.createUser')" :size="drawerSize('420px', '38vw', '560px')" :mask-closable="false">
+    <el-drawer v-model="createDialogVisible" :title="t('users.createUser')" :size="drawerSize('420px', '38vw', '560px')" :close-on-click-modal="false">
       <el-form :model="newUser" label-position="top">
         <el-form-item :label="t('users.username')" required>
           <el-input v-model="newUser.username" :placeholder="t('users.usernamePlaceholder')" maxlength="30" show-word-limit />
@@ -424,7 +426,7 @@ onMounted(() => {
           </el-col>
           <el-col :span="12">
             <el-form-item :label="t('users.quota') + ' (GB)'">
-              <el-input-number v-model="newUser.quotaGB" :min="0" :max="10240" :step="1" style="width: 100%" />
+              <el-input-number :model-value="newUser.quotaGB" @update:model-value="newUser.quotaGB = $event == null ? null : Number($event)" :min="0" :max="10240" :step="1" style="width: 100%" />
               <div class="form-tip">{{ t('users.quotaHint') }}</div>
             </el-form-item>
           </el-col>
@@ -437,7 +439,7 @@ onMounted(() => {
     </el-drawer>
 
     <!-- 编辑用户抽屉 -->
-    <el-drawer v-model="editDialogVisible" :title="t('users.editUser')" :size="drawerSize('420px', '38vw', '560px')" :mask-closable="false">
+    <el-drawer v-model="editDialogVisible" :title="t('users.editUser')" :size="drawerSize('420px', '38vw', '560px')" :close-on-click-modal="false">
       <el-form :model="editForm" label-position="top">
         <el-form-item :label="t('users.username')">
           <el-input :model-value="editUser?.username" disabled />
@@ -458,13 +460,13 @@ onMounted(() => {
           </el-col>
           <el-col :span="12">
             <el-form-item :label="t('users.quota') + ' (GB)'">
-              <el-input-number v-model="editForm.quotaGB" :min="0" :max="10240" :step="1" style="width: 100%" />
+              <el-input-number :model-value="editForm.quotaGB" @update:model-value="editForm.quotaGB = $event == null ? null : Number($event)" :min="0" :max="10240" :step="1" style="width: 100%" />
               <div class="form-tip">{{ t('users.quotaHint') }}</div>
             </el-form-item>
           </el-col>
         </el-row>
         <el-form-item :label="t('common.status')">
-          <el-switch v-model="editForm.isEnabled" :disabled="editUser?.role === 'SuperAdmin'" />
+          <el-switch :model-value="editForm.isEnabled" @update:model-value="editForm.isEnabled = Boolean($event)" :disabled="editUser?.role === 'SuperAdmin'" />
           <span style="margin-left: 8px; color: var(--el-text-color-secondary)">{{ editForm.isEnabled ? t('common.enabled') : t('common.disabled') }}</span>
         </el-form-item>
       </el-form>
@@ -475,7 +477,7 @@ onMounted(() => {
     </el-drawer>
 
     <!-- 重置密码抽屉 -->
-    <el-drawer v-model="resetPasswordDialogVisible" :title="t('users.resetPassword')" :size="drawerSize('360px', '32vw', '440px')" :mask-closable="false">
+    <el-drawer v-model="resetPasswordDialogVisible" :title="t('users.resetPassword')" :size="drawerSize('360px', '32vw', '440px')" :close-on-click-modal="false">
       <el-form :model="resetPasswordForm" label-position="top">
         <el-form-item :label="t('users.username')">
           <el-input :model-value="resetPasswordForm.username" disabled />

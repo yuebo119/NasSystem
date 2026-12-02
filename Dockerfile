@@ -10,8 +10,8 @@ WORKDIR /app/web
 # 复制前端依赖文件
 COPY web/package*.json ./
 
-# 安装依赖
-RUN npm ci --silent
+# 安装依赖：TS7.1 beta 与 Pinia 的可选类型 peer 范围冲突，需跳过 peer 解析
+RUN npm ci --silent --legacy-peer-deps
 
 # 复制前端源码
 COPY web/ ./

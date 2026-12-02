@@ -1742,10 +1742,12 @@ onUnmounted(() => {
         <!-- 目录批量 OCR（ROADMAP Phase 2）：选中一个或多个文件夹时可用。
              下拉给两档：默认跳过已识别，force 全部重识别 -->
         <el-dropdown trigger="click" @command="cmd => runBatchOcr(cmd === 'force')">
-          <el-button :disabled="!canBatchOcr" :loading="ocrBatchRunning" :title="$t('filesView.ocrBatchTip')">
-            <el-icon><Reading /></el-icon>
-            <el-icon><ArrowDown /></el-icon>
-          </el-button>
+          <span :title="$t('filesView.ocrBatchTip')">
+            <el-button :disabled="!canBatchOcr" :loading="ocrBatchRunning">
+              <el-icon><Reading /></el-icon>
+              <el-icon><ArrowDown /></el-icon>
+            </el-button>
+          </span>
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item command="normal">{{ $t('filesView.ocrBatchSkipExisting') }}</el-dropdown-item>
@@ -1902,13 +1904,14 @@ onUnmounted(() => {
     </div>
 
     <!-- 新建文件夹抽屉 -->
-    <el-drawer v-model="createFolderDialogVisible" :title="$t('filesView.newFolderTitle')" :size="drawerSize('360px', '32vw', '440px')" :mask-closable="false">
-      <el-input
-        v-model="newFolderName"
-        :placeholder="$t('filesView.folderNamePlaceholder')"
-        @keyup.enter="handleCreateFolder"
-        autofocus
-      />
+    <el-drawer v-model="createFolderDialogVisible" :title="$t('filesView.newFolderTitle')" :size="drawerSize('360px', '32vw', '440px')" :close-on-click-modal="false">
+      <div @keyup.enter="handleCreateFolder">
+        <el-input
+          v-model="newFolderName"
+          :placeholder="$t('filesView.folderNamePlaceholder')"
+          autofocus
+        />
+      </div>
       <template #footer>
         <el-button @click="createFolderDialogVisible = false">{{ $t('filesView.cancel') }}</el-button>
         <el-button type="primary" @click="handleCreateFolder">{{ $t('filesView.create') }}</el-button>
@@ -1916,13 +1919,14 @@ onUnmounted(() => {
     </el-drawer>
 
     <!-- 重命名抽屉 -->
-    <el-drawer v-model="renameDialogVisible" :title="$t('filesView.renameTitle')" :size="drawerSize('360px', '32vw', '440px')" :mask-closable="false">
-      <el-input
-        v-model="newName"
-        :placeholder="$t('filesView.newNamePlaceholder')"
-        @keyup.enter="handleRename"
-        autofocus
-      />
+    <el-drawer v-model="renameDialogVisible" :title="$t('filesView.renameTitle')" :size="drawerSize('360px', '32vw', '440px')" :close-on-click-modal="false">
+      <div @keyup.enter="handleRename">
+        <el-input
+          v-model="newName"
+          :placeholder="$t('filesView.newNamePlaceholder')"
+          autofocus
+        />
+      </div>
       <template #footer>
         <el-button @click="renameDialogVisible = false">{{ $t('filesView.cancel') }}</el-button>
         <el-button type="primary" @click="handleRename">{{ $t('filesView.ok') }}</el-button>
@@ -1932,10 +1936,10 @@ onUnmounted(() => {
     <!-- 搜索抽屉 -->
     <el-drawer v-model="searchDialogVisible" :title="$t('filesView.searchDialogTitle')" :size="drawerSize('520px', '46vw', '760px')" @close="resetSearch">
       <div class="search-form">
+        <div class="search-input-wrapper" @keyup.enter="handleSearch">
         <el-input
           v-model="searchQuery"
           :placeholder="$t('filesView.searchInputPlaceholder')"
-          @keyup.enter="handleSearch"
           clearable
           class="search-input"
         >
@@ -1943,6 +1947,7 @@ onUnmounted(() => {
             <el-button @click="handleSearch" :loading="searchLoading">{{ $t('filesView.searchTip') }}</el-button>
           </template>
         </el-input>
+        </div>
         
         <div class="search-filters">
           <el-select v-model="searchItemType" :placeholder="$t('filesView.typeAll')" clearable style="width: 120px">
@@ -1971,8 +1976,8 @@ onUnmounted(() => {
             <el-option :label="$t('filesView.extArchives')" value=".zip,.rar,.7z,.tar" />
           </el-select>
           
-          <el-checkbox v-model="searchInCurrentDir">{{ $t('filesView.currentDirOnly') }}</el-checkbox>
-          <el-checkbox v-model="searchOcrOnly">{{ $t('filesView.ocrTextOnly') }}</el-checkbox>
+          <el-checkbox :model-value="searchInCurrentDir" @update:model-value="searchInCurrentDir = Boolean($event)">{{ $t('filesView.currentDirOnly') }}</el-checkbox>
+          <el-checkbox :model-value="searchOcrOnly" @update:model-value="searchOcrOnly = Boolean($event)">{{ $t('filesView.ocrTextOnly') }}</el-checkbox>
         </div>
       </div>
       
@@ -2007,7 +2012,7 @@ onUnmounted(() => {
     </el-drawer>
 
     <!-- 上传抽屉 -->
-    <el-drawer v-model="uploadDialogVisible" :title="$t('filesView.uploadTitle')" :size="drawerSize('420px', '38vw', '560px')" :mask-closable="false">
+    <el-drawer v-model="uploadDialogVisible" :title="$t('filesView.uploadTitle')" :size="drawerSize('420px', '38vw', '560px')" :close-on-click-modal="false">
       <div class="upload-path-info">
         <el-icon><Folder /></el-icon>
         <span>{{ $t('filesView.uploadTo') }} <strong>{{ fileStore.currentPath }}</strong></span>
@@ -2226,7 +2231,7 @@ onUnmounted(() => {
         <el-button @click="versionCompareVisible = false">{{ $t('filesView.close') }}</el-button>
       </template>
     </el-dialog>
-    <el-drawer v-model="shareDialogVisible" :title="$t('filesView.shareDialogTitle')" :size="drawerSize('420px', '38vw', '560px')" :mask-closable="false">
+    <el-drawer v-model="shareDialogVisible" :title="$t('filesView.shareDialogTitle')" :size="drawerSize('420px', '38vw', '560px')" :close-on-click-modal="false">
       <div class="share-target" v-if="shareTarget">
         <el-icon :size="24" :color="getFileIconColor(shareTarget)">
           <component :is="getFileIcon(shareTarget)" />
@@ -2279,7 +2284,7 @@ onUnmounted(() => {
       <!-- 分享表单 -->
       <el-form v-else label-width="80px" class="share-form">
         <el-form-item :label="$t('filesView.accessTypeLabel')">
-          <el-radio-group v-model="shareForm.accessType">
+          <el-radio-group :model-value="shareForm.accessType" @update:model-value="shareForm.accessType = $event as ShareAccessType">
             <el-radio :value="ShareAccessType.Public">{{ $t('filesView.publicRadio') }}</el-radio>
             <el-radio :value="ShareAccessType.Password">{{ $t('filesView.passwordRadio') }}</el-radio>
             <el-radio :value="ShareAccessType.Internal">{{ $t('filesView.internalRadio') }}</el-radio>
@@ -2295,7 +2300,7 @@ onUnmounted(() => {
         </el-form-item>
 
         <el-form-item :label="$t('filesView.permissionLabel')">
-          <el-radio-group v-model="shareForm.permission">
+          <el-radio-group :model-value="shareForm.permission" @update:model-value="shareForm.permission = $event as PermissionLevel">
             <el-radio :value="PermissionLevel.Read">{{ $t('filesView.readOnly') }}</el-radio>
             <el-radio :value="PermissionLevel.ReadWrite">{{ $t('filesView.readWrite') }}</el-radio>
             <el-radio :value="PermissionLevel.FullControl">{{ $t('filesView.fullControl') }}</el-radio>
@@ -2303,7 +2308,7 @@ onUnmounted(() => {
         </el-form-item>
 
         <el-form-item :label="$t('filesView.expiryLabel')">
-          <el-radio-group v-model="expiresOption">
+          <el-radio-group :model-value="expiresOption" @update:model-value="expiresOption = $event as string">
             <el-radio value="never">{{ $t('filesView.neverExpire') }}</el-radio>
             <el-radio value="1d">{{ $t('filesView.oneDay') }}</el-radio>
             <el-radio value="7d">{{ $t('filesView.sevenDays') }}</el-radio>
@@ -2320,7 +2325,7 @@ onUnmounted(() => {
         </el-form-item>
 
         <el-form-item :label="$t('filesView.downloadLimitLabel')">
-          <el-radio-group v-model="maxDownloadsOption">
+          <el-radio-group :model-value="maxDownloadsOption" @update:model-value="maxDownloadsOption = $event as string">
             <el-radio value="unlimited">{{ $t('filesView.unlimited') }}</el-radio>
             <el-radio value="1">{{ $t('filesView.once') }}</el-radio>
             <el-radio value="10">{{ $t('filesView.times10') }}</el-radio>

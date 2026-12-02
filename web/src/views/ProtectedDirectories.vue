@@ -132,7 +132,7 @@ onMounted(load)
 
     <!-- 标记保护抽屉：全站模态统一右侧抽屉（main.scss 的 .el-drawer 覆盖），
          原 el-dialog 是 mac 化改造的漏网之鱼（EP 默认 4px 圆角、无头脚发丝线） -->
-    <el-drawer v-model="markDialogVisible" :title="$t('protected.mark')" :size="drawerSize('420px', '38vw', '560px')" :mask-closable="false">
+    <el-drawer v-model="markDialogVisible" :title="$t('protected.mark')" :size="drawerSize('420px', '38vw', '560px')" :close-on-click-modal="false">
       <el-form label-position="top">
         <el-form-item :label="$t('protected.path')" required>
           <el-input v-model="markForm.path" placeholder="/Docs" />

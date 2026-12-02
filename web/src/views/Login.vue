@@ -4,7 +4,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useUserStore } from '@/stores/user'
 import { ElMessage } from 'element-plus'
-import { User, Lock } from '@element-plus/icons-vue'
+import { Box, User, Lock } from '@element-plus/icons-vue'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -60,7 +60,7 @@ async function handleLogin() {
 
 <template>
   <div class="login-container">
-    <div class="login-card">
+    <div class="login-card" @submit.prevent="handleLogin">
       <!-- macOS 标志性交通灯：纯装饰，尺寸克制 -->
       <div class="traffic-lights" aria-hidden="true">
         <span class="light close"></span>
@@ -82,7 +82,6 @@ async function handleLogin() {
         :model="form"
         :rules="rules"
         class="login-form"
-        @submit.prevent="handleLogin"
       >
         <el-form-item prop="username">
           <el-input
@@ -105,7 +104,7 @@ async function handleLogin() {
         </el-form-item>
 
         <el-form-item>
-          <el-checkbox v-model="form.rememberMe">{{ t('login.rememberMe') }}</el-checkbox>
+          <el-checkbox :model-value="form.rememberMe" @update:model-value="form.rememberMe = Boolean($event)">{{ t('login.rememberMe') }}</el-checkbox>
         </el-form-item>
 
         <el-form-item>

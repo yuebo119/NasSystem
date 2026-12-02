@@ -308,7 +308,7 @@ const quotaProgressColor = computed(() => {
                 <span class="setting-label">{{ t('settings.darkMode') }}</span>
                 <span class="setting-desc">{{ t('settings.darkModeDesc') }}</span>
               </div>
-              <el-switch v-model="isDarkMode" @change="(val: string | number | boolean) => handleThemeChange(Boolean(val))" />
+              <el-switch :model-value="isDarkMode" @update:model-value="isDarkMode = Boolean($event)" @change="(val: string | number | boolean) => handleThemeChange(Boolean(val))" />
             </div>
             <div class="setting-item">
               <div class="setting-info">
