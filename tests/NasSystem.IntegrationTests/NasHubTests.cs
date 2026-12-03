@@ -63,7 +63,8 @@ public class NasHubTests : ApiTestBase
     public async Task SessionRevoked_NotifiesOnlyAffectedUser()
     {
         var clients = new RecordingClients();
-        var handler = new UserSessionRevokedHandler(new TestHubContext(clients));
+        var handler = new UserSessionRevokedHandler(new TestHubContext(clients),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<UserSessionRevokedHandler>.Instance);
         var userId = Guid.NewGuid();
 
         await handler.HandleAsync(new NasSystem.Domain.Events.UserSessionRevokedEvent(userId));

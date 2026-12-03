@@ -29,7 +29,8 @@ public sealed class NasHub : Hub
 
     public override async Task OnConnectedAsync()
     {
-        _logger.LogInformation("客户端连接: {ConnectionId}", Context.ConnectionId);
+        _logger.LogDebug("客户端连接: {ConnectionId}, UserIdentifier={UserIdentifier}",
+            Context.ConnectionId, Context.UserIdentifier);
         await base.OnConnectedAsync();
 
         var idClaim = Context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
