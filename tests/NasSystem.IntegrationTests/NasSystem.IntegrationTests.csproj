@@ -6,6 +6,8 @@
     <Description>NAS System 集成测试</Description>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- xunit.v3 4.x + MTP：测试项目必须是可执行程序（SDK 11.0.101 起构建期强制） -->
+    <OutputType>Exe</OutputType>
   </PropertyGroup>
 
   <ItemGroup>
