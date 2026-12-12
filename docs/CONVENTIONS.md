@@ -6,8 +6,8 @@
 >   表现层关键字、裸 IO、异常与接口命名、async void、同步阻塞、TransactionScope、
 >   UtcNow/Now 基线、System.Random、测试方法命名基线。
 > - `tests/NasSystem.IntegrationTests/OpenApiDocumentTests.cs`：OpenAPI 文档端点冒烟。
-> - `.ai/scripts/gate-check.sh`：本机快速门禁，补充前端与安全字符串扫描；该脚本不在版本
->   控制内，跨环境以测试为准。
+> - `tools/gates/gate-check.sh`：本机快速门禁，补充前端与安全字符串扫描；后端规则的
+>   跨环境载体是上面的测试。
 >
 > 规范与测试冲突时，以测试为准，并修正本文。本文只写测试无法表达的判断。
 
@@ -92,5 +92,5 @@ Shared 被各层引用且零业务依赖。外层依赖内层，内层不得反�
 
 ## §9 口径数字
 
-基线数字只存在于两处：测试常量（`CodeConventionTests`）与 `.ai/scripts/gate-check.sh`。
+基线数字只存在于两处：测试常量（`CodeConventionTests`）与 `tools/gates/gate-check.sh`。
 文档不复制计数；需要引用时给载体名，不写数字。

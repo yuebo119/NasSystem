@@ -90,7 +90,7 @@ NasSystem.Infrastructure（PalORM + SQLite / 文件系统 / JWT / 缩略图 / OC
 - 路径穿越：`FilePath` 值对象归一化并校验落在挂载根内；跨用户路径同构，拒绝必须先于 IO。
 - 上传：Kestrel `MaxRequestBodySize` 是唯一上限（500MB）；`MultipartReader` 流式解析，
   字段顺序要求 `path`/`overwrite` 先于 `file`。
-- 安全红线的机械检查在 `.ai/scripts/gate-check.sh`（本机），跨环境生效的规则由测试承担。
+- 安全红线的机械检查在 `tools/gates/gate-check.sh`（本机快速门禁），跨环境生效的规则由测试承担。
 
 ## 7 部署
 
