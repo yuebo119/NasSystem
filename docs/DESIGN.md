@@ -75,8 +75,8 @@ NasSystem.Infrastructure（PalORM + SQLite / 文件系统 / JWT / 缩略图 / OC
 
 ## 5 API
 
-端点清单：`docs/API_REFERENCE.md`。该文件与路由注册双向对账，任何一侧新增/删除
-路由都会让 `ApiReferenceRouteTests` 失败。
+端点清单不再手写：OpenAPI 文档由路由注册生成，浏览器看 `/scalar/v1`，机器读
+`/openapi/v1.json`。`OpenApiDocumentTests` 保证文档端点可用且关键路由在列。
 
 统一响应信封 `ApiResponse<T>`：`success` / `data` / `error`。错误码到 HTTP 状态的
 映射在 `ResultExtensions`；未知错误码默认 500，禁止 BadRequest 兜底

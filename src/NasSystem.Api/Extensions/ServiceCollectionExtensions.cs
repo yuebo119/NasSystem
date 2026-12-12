@@ -187,20 +187,17 @@ public static class ServiceCollectionExtensions
     /// </summary>
     public static WebApplication UseApiMiddleware(this WebApplication app)
     {
-        // 开发环境启用 OpenAPI 和 Scalar UI
-        if (app.Environment.IsDevelopment())
+        // API 文档由代码生成，是唯一参考：不再维护手写的 API_REFERENCE.md。
+        // 生产同样开放；端点本身仍受认证与授权保护。
+        app.MapOpenApi();
+
+        // Scalar UI - 现代化的 API 文档界面
+        app.MapScalarApiReference(options =>
         {
-            // .NET 10 原生 OpenAPI 端点
-            app.MapOpenApi();
-            
-            // Scalar UI - 现代化的 API 文档界面
-            app.MapScalarApiReference(options =>
-            {
-                options.WithTitle("NAS System API")
-                       .WithTheme(ScalarTheme.BluePlanet)
-                       .WithDefaultHttpClient(ScalarTarget.CSharp, ScalarClient.HttpClient);
-            });
-        }
+            options.WithTitle("NAS System API")
+                   .WithTheme(ScalarTheme.BluePlanet)
+                   .WithDefaultHttpClient(ScalarTarget.CSharp, ScalarClient.HttpClient);
+        });
 
         // 响应压缩
         app.UseResponseCompression();

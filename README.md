@@ -116,7 +116,6 @@ NasSystem/
 ├── docs/                        # 文档
 │   ├── REQUIREMENTS.md          # 需求文档
 │   ├── DESIGN.md                # 设计文档
-│   ├── API_REFERENCE.md         # API 接口文档
 │   ├── TESTING.md               # 测试文档
 │   ├── USER_MANUAL.md           # 使用手册
 │   ├── PROTOCOL_ACCESS.md       # 协议层访问指南（WebDAV/SMB）
@@ -227,7 +226,8 @@ dotnet test --project tests/NasSystem.IntegrationTests
 | 存储 | `GET /api/v1/storage/overview` | 存储概览 |
 | 系统 | `GET /api/v1/system/health` | 健康检查 |
 
-详细 API 文档请参阅 [API_REFERENCE.md](docs/API_REFERENCE.md)
+API 参考由代码生成，不再维护静态文档：浏览器访问 `/scalar/v1`，或直接取
+`/openapi/v1.json`。路由变更自动反映，无需手工同步。
 
 ## 📚 文档
 
@@ -235,7 +235,7 @@ dotnet test --project tests/NasSystem.IntegrationTests
 |------|------|
 | [需求文档](docs/REQUIREMENTS.md) | 系统功能需求说明 |
 | [设计文档](docs/DESIGN.md) | 系统架构和设计说明 |
-| [API 文档](docs/API_REFERENCE.md) | 完整的 API 接口参考 |
+| [在线 API 文档](/scalar/v1) | 由 OpenAPI 生成（`/openapi/v1.json`） |
 | [测试文档](docs/TESTING.md) | 测试策略和用例 |
 | [使用手册](docs/USER_MANUAL.md) | 用户操作指南 |
 | [协议层访问指南](docs/PROTOCOL_ACCESS.md) | WebDAV/SMB 挂载方法 |

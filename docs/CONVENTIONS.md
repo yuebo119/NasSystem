@@ -5,7 +5,7 @@
 > - `tests/NasSystem.UnitTests/Architecture/CodeConventionTests.cs`：分层依赖、基础设施/
 >   表现层关键字、裸 IO、异常与接口命名、async void、同步阻塞、TransactionScope、
 >   UtcNow/Now 基线、System.Random、测试方法命名基线。
-> - `tests/NasSystem.UnitTests/Architecture/ApiReferenceRouteTests.cs`：API 文档与路由双向对账。
+> - `tests/NasSystem.IntegrationTests/OpenApiDocumentTests.cs`：OpenAPI 文档端点冒烟。
 > - `.ai/scripts/gate-check.sh`：本机快速门禁，补充前端与安全字符串扫描；该脚本不在版本
 >   控制内，跨环境以测试为准。
 >
@@ -86,7 +86,8 @@ Shared 被各层引用且零业务依赖。外层依赖内层，内层不得反�
 - 目标框架、LangVersion、分析器级别以 `Directory.Build.props` 为唯一真源；包版本以
   `Directory.Packages.props` 为唯一真源。
 - 新警告不得引入；`TreatWarningsAsErrors` 是目标态，当前存量警告未清零。
-- 公共 API/行为变更同次提交同步文档；路由变更由 `ApiReferenceRouteTests` 强制。
+- 公共 API/行为变更同次提交同步文档；路由变更自动反映到 `/openapi/v1.json`，
+  由 `OpenApiDocumentTests` 守住文档端点可用。
 - 任务切换前工作树必须清洁，或在交付说明里显式声明未提交改动。
 
 ## §9 口径数字

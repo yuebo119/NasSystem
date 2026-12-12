@@ -44,6 +44,7 @@ dotnet test --coverlet --coverlet-output-format cobertura
 - **Schema 与唯一索引**：`SchemaAndEnumTests`、`PalormSemanticsTests`。
 - **序列化形状**：`JsonSerializationShapeTests`、`ErrorStatusContractTests`。
 - **部署配置**：`DeploymentConfigGuardTests`（含失效配置键检查）。
+- **API 文档**：`OpenApiDocumentTests`（`/openapi/v1.json` 可生成且关键路由在列）。
 
 ## 4 写法约定
 
