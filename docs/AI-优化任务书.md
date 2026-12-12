@@ -57,7 +57,7 @@ npm run lint
 npm run type-check
 npm run build
 cd ..
-bash .ai/scripts/gate-check.sh
+bash tools/gates/gate-check.sh
 ```
 
 参考基线（2026-10-22 本轮实测，口径：单测 exe、集成 exe、`vitest run`）：
