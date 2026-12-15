@@ -110,8 +110,33 @@ public static class Schema
             "QuotaBytes" INTEGER NULL,
             "UsedBytes" INTEGER NOT NULL,
             "HomeDirectory" TEXT NOT NULL,
+            "TokenVersion" INTEGER NOT NULL,
             "CreatedAt" TEXT NOT NULL,
             "UpdatedAt" TEXT NULL
+        )
+        """,
+        // OCR 两表（2026-12-16 补）：FileItemRepository.SearchAsync 默认走
+        // 文件名 OR OCR 文字双通道并集，WHERE 里无条件引用 FileOcrTextsFts /
+        // FileOcrTexts，缺表时 data 基准的 Search 用例直接报 no such table。
+        // DDL 逐字导自 2026-12-16 本地生产库 sqlite_master（含 Regions 列）。
+        // FTS 表保持空表：生产中它是稀疏表（只有识别过的图片有行），
+        // 基准不造 OCR 种子数据，Search 用例的 OCR 通道成本近似为零。
+        """
+        CREATE TABLE "FileOcrTexts" (
+            "Id" TEXT PRIMARY KEY NOT NULL,
+            "FileItemId" TEXT NOT NULL,
+            "Text" TEXT NOT NULL,
+            "CharCount" INTEGER NOT NULL,
+            "Model" TEXT NOT NULL,
+            "ElapsedMs" INTEGER NOT NULL,
+            "CreatedAt" TIMESTAMP NOT NULL
+        , "Regions" TEXT NULL)
+        """,
+        """
+        CREATE VIRTUAL TABLE FileOcrTextsFts USING fts5(
+            FileItemId UNINDEXED,
+            Text,
+            tokenize='trigram'
         )
         """,
     ];
@@ -149,11 +174,13 @@ public static class Schema
         "CREATE UNIQUE INDEX \"IX_Users_Email\" ON \"Users\" (\"Email\") WHERE [Email] IS NOT NULL",
         "CREATE INDEX \"IX_Users_IsEnabled\" ON \"Users\" (\"IsEnabled\")",
         "CREATE UNIQUE INDEX \"IX_Users_Username\" ON \"Users\" (\"Username\")",
+        "CREATE UNIQUE INDEX \"IX_FileOcrTexts_FileItemId\" ON \"FileOcrTexts\" (\"FileItemId\")",
         // 注意：本夹具只声明 5 张热路径表（FileItems/FileShares/FileVersions/
-        // StoragePools/Users），生产还有 BackupDevices/DirectorySnapshots/
-        // FileOcrTexts/ProtectedDirectories/SnapshotEntries/SystemSettings 等表
-        // 及其索引。那些表不在夹具范围内（基准不跑它们的路径），故此处不声明
-        // —— 一致性由 BenchmarkFixtureSchemaTests 按「夹具声明的表」逐表锁定
+        // StoragePools/Users）加 OCR 两表（FileOcrTexts/FileOcrTextsFts，因
+        // SearchAsync 的 WHERE 无条件引用）。生产还有 BackupDevices/
+        // DirectorySnapshots/ProtectedDirectories/SnapshotEntries/SystemSettings
+        // 等表及其索引，不在夹具范围内（基准不跑它们的路径），故此处不声明
+        // —— 一致性由 BenchmarkFixtureSchemaTests 按「夹具声明的表」逐表锁定。
     ];
 
 }

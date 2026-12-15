@@ -86,12 +86,16 @@ public sealed class AdoNetFloor : IAsyncDisposable
 
     public async Task<List<FileItemLite>> SearchAsync(string term)
     {
+        // 与 FileItemRepository.SearchAsync 对齐：文件名 OR OCR 文字双通道并集；
+        // 不设 LIMIT，使 List.Count 与 ORM 臂的 TotalCount（COUNT(*) 口径）相等
         const string sql = """
             SELECT "Id","Name","Path","ItemType","SizeBytes","StoragePoolId","OwnerId","ParentId","IsDeleted","Extension","CreatedAt"
-            FROM "FileItems" WHERE "IsDeleted" = 0 AND "Name" LIKE '%' || $t || '%'
-            ORDER BY "ItemType" DESC, "Name" LIMIT 500
+            FROM "FileItems"
+            WHERE "IsDeleted" = 0 AND ("Name" LIKE '%' || $t || '%' ESCAPE '#'
+                OR "Id" IN (SELECT FileItemId FROM FileOcrTextsFts WHERE FileOcrTextsFts MATCH $f))
+            ORDER BY "ItemType" DESC, "Name"
             """;
-        return await QueryAsync(sql, ("$t", term));
+        return await QueryAsync(sql, ("$t", term), ("$f", "\"" + term.Replace("\"", "\"\"") + "\""));
     }
 
     public async Task<List<FileItemLite>> GetByStoragePoolAsync(Guid poolId)
@@ -126,11 +130,13 @@ public sealed class AdoNetFloor : IAsyncDisposable
         if (parentPath is null)
             return [];
 
+        // 与 FileItemRepository.GetDescendantsAsync 对齐：不含 IsDeleted 过滤
+        //（永久删除要连回收站子树一起取回），倒序保证子先于父删除
         const string childSql = """
             SELECT "Id","Name","Path","ItemType","SizeBytes","StoragePoolId","OwnerId","ParentId","IsDeleted","Extension","CreatedAt"
-            FROM "FileItems" WHERE "Path" LIKE $prefix || '%' AND "IsDeleted" = 0 ORDER BY "Path"
+            FROM "FileItems" WHERE "Path" LIKE $prefix ESCAPE '#' ORDER BY "Path" DESC
             """;
-        return await QueryAsync(childSql, ("$prefix", parentPath + "/"));
+        return await QueryAsync(childSql, ("$prefix", parentPath + "/%"));
     }
 
     public async Task<(int TotalFiles, int TotalFolders, long TotalSizeBytes, int RecentFiles)> GetStatisticsAsync(DateTime recentFrom)

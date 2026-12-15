@@ -87,7 +87,12 @@ public static class ProcessBench
             var start = Stopwatch.GetTimestamp();
             var deadline = start + Stopwatch.Frequency * 60;
 
-            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            // ConnectTimeout 必须短：Windows 对未监听端口的 SYN 会挂起重试约 1 秒
+            //（2026-12-16 实测首个 GetAsync 在 74ms 发起、1178ms 才返回，而服务端
+            // 698ms 已监听）。不设短超时会把连接重试时间算进冷启动，让指标随重试
+            // 节奏漂移（同轮实测 582→1087ms 的假回归）——冷启动只应量进程就绪
+            using var handler = new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromMilliseconds(100) };
+            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
             while (Stopwatch.GetTimestamp() < deadline)
             {
                 try

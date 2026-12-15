@@ -1,0 +1,32 @@
+{
+  "Arm": "net11-palorm",
+  "TargetFramework": ".NET 11.0.1",
+  "OrmDescription": "PalORM 7.7.0.0",
+  "SeedRows": 10000,
+  "Warmup": 0,
+  "Iterations": 0,
+  "Rounds": 0,
+  "ApiConcurrency": 0,
+  "ApiDurationSec": 0,
+  "Machine": {
+    "MachineName": "DESKTOP-IDCGOGO",
+    "OsDescription": "Microsoft Windows NT 10.0.19045.0",
+    "ProcessorCount": 32,
+    "DotNetVersion": "11.0.1",
+    "WorkingSetMb": 54,
+    "CapturedAtUtc": "2026-12-15T18:17:02.7717642Z"
+  },
+  "GitSha": "7a05eb9",
+  "CapturedAtUtc": "2026-12-15T18:17:02.7718592Z",
+  "DataCases": [],
+  "Api": null,
+  "Process": {
+    "ColdStartMsMedian": 785.8682,
+    "ColdStartMsMin": 735.5473,
+    "ColdStartRuns": 10,
+    "SteadyStateWorkingSetMb": 102,
+    "ManagedHeapMb": 2,
+    "PublishSizeMb": 870,
+    "PublishFileCount": 347
+  }
+}

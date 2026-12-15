@@ -1,0 +1,114 @@
+{
+  "Arm": "net11-palorm",
+  "TargetFramework": ".NET 11.0.1",
+  "OrmDescription": "PalORM 7.7.0.0",
+  "SeedRows": 10000,
+  "Warmup": 0,
+  "Iterations": 0,
+  "Rounds": 0,
+  "ApiConcurrency": 8,
+  "ApiDurationSec": 15,
+  "Machine": {
+    "MachineName": "DESKTOP-IDCGOGO",
+    "OsDescription": "Microsoft Windows NT 10.0.19045.0",
+    "ProcessorCount": 32,
+    "DotNetVersion": "11.0.1",
+    "WorkingSetMb": 59,
+    "CapturedAtUtc": "2026-12-15T18:11:56.9860374Z"
+  },
+  "GitSha": "7a05eb9",
+  "CapturedAtUtc": "2026-12-15T18:11:56.9860955Z",
+  "DataCases": [],
+  "Api": {
+    "BaseUrl": "http://127.0.0.1:6100",
+    "Concurrency": 8,
+    "DurationSec": 15,
+    "TotalRequests": 15699,
+    "Errors": 8,
+    "Rps": 1045.8569256267217,
+    "LatencyMs": {
+      "Min": 0.137,
+      "P50": 1.4352,
+      "P95": 32.1923,
+      "P99": 45.7142,
+      "Mean": 7.63898079495508,
+      "Max": 79.3536,
+      "Count": 15699
+    },
+    "ByEndpoint": {
+      "/api/v1/public-shares/*": {
+        "Min": 0.308,
+        "P50": 0.6547,
+        "P95": 1.1259,
+        "P99": 1.9818,
+        "Mean": 0.7002720183486235,
+        "Max": 22.9597,
+        "Count": 1962
+      },
+      "/api/v1/users": {
+        "Min": 4.2224,
+        "P50": 18.6291,
+        "P95": 33.4267,
+        "P99": 43.3168,
+        "Mean": 20.175614533401358,
+        "Max": 52.0352,
+        "Count": 1961
+      },
+      "/api/v1/files/browse/*": {
+        "Min": 1.2407,
+        "P50": 2.7757,
+        "P95": 6.9227,
+        "P99": 9.5069,
+        "Mean": 3.3537342842587914,
+        "Max": 16.7686,
+        "Count": 1963
+      },
+      "/api/v1/system/health": {
+        "Min": 0.137,
+        "P50": 0.318,
+        "P95": 0.541,
+        "P99": 1.3543,
+        "Mean": 0.34951360163015865,
+        "Max": 5.9786,
+        "Count": 1963
+      },
+      "/api/v1/files/search": {
+        "Min": 2.832,
+        "P50": 3.699,
+        "P95": 5.0161,
+        "P99": 6.0375,
+        "Mean": 3.824656313645627,
+        "Max": 23.4128,
+        "Count": 1964
+      },
+      "/api/v1/storage/overview": {
+        "Min": 0.2959,
+        "P50": 0.5205,
+        "P95": 0.8305,
+        "P99": 1.4871,
+        "Mean": 0.5838041794087655,
+        "Max": 40.1543,
+        "Count": 1962
+      },
+      "/api/v1/files/statistics": {
+        "Min": 5.8941,
+        "P50": 29.459,
+        "P95": 49.075,
+        "P99": 65.8012,
+        "Mean": 31.371824426313083,
+        "Max": 79.3536,
+        "Count": 1961
+      },
+      "/api/v1/file-shares": {
+        "Min": 0.3562,
+        "P50": 0.7247,
+        "P95": 1.2042,
+        "P99": 2.1644,
+        "Mean": 0.7841943963321453,
+        "Max": 36.3294,
+        "Count": 1963
+      }
+    }
+  },
+  "Process": null
+}

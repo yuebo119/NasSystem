@@ -11,7 +11,7 @@ EF Core 动态查询不兼容 Native AOT，因而移除了 `IsAotCompatible` 的
 2026-10-12 决定把数据访问层换成 PalORM（自研微 ORM，编译期生成），
 同时把目标框架从 .NET 10 升到 .NET 11。迁移启动时 PalORM 为 6.1.0，同日完成
 6.4.1 适配轮（外键约束补齐、原生枚举、LIKE 转义修正，见下方复核记录），
-2026-10-14 随依赖统一升级到 6.5.0（见下方复核记录），现网为 6.5.0。
+2026-10-14 随依赖统一升级到 6.5.0（见下方复核记录），2026-12-16 升至 7.7.0。
 
 动机有三个，按权重排序：拆掉 AOT 的最大阻断、降低数据层运行时开销、
 把自研库放进真实项目验证。
@@ -128,4 +128,52 @@ GetByPath 改善最大（−54%），来自 6.4.1 的 GetByKey 命令复用优�
 rc.1 → rc.2（11.0.0-rc.2.26504.105），Microsoft.Data.Sqlite.Core 在
 Infrastructure 显式钉 rc.2（高于 PalORM 传递的 rc.1），与 Benchmark 的
 ADO.NET 地板臂同版本，基准两臂口径对等。
+
+### 2026-12-16：.NET 11 GA 基准复跑（复核触发器执行）
+
+环境：SDK 11.0.101 / 运行时 11.0.1、PalORM 7.7.0、SQLite3MC 2.8.0、提交 7a05eb9，
+同机同种子（10,000 行）。报告：`docs/perf/net11-palorm-20261215-175958.md`（数据层）、
+`-181156`（API）、`-181702`（进程级）。
+
+复跑前修了四处夹具腐烂（否则基准跑不起来或数据不可读，均属 2026-10-12 之后的代码演化）：
+1. 夹具 schema 停在 5 张表：缺 `FileOcrTexts` / `FileOcrTextsFts`（SearchAsync 双通道
+   搜索无条件引用）与 `Users.TokenVersion`（PalORM 7.7 列顺序校验直接报错）。
+2. 地板臂 SQL 与仓储漂移：Search 缺 OCR 通道且 LIMIT 500 截断，GetDescendants 仍带
+   `IsDeleted = 0`（仓储 2026-10-19 起为永久删除故意不过滤）。两臂结果校验因此失败。
+3. API 基准以 Production 启动会撞限流（公开分享 20 次/分 + 枚举全局闸 600 次/分），
+   9,295 个请求里 1,142 个 429；基准子进程改用环境变量放开阈值。
+4. 冷启动测量混入了 Windows SYN 重试等待：首个 GetAsync 74ms 发起、1178ms 才返回，
+   而服务端日志 698ms 已监听。ConnectTimeout 改 100ms 后中位由 1087 降到 786ms。
+
+数据层同操作对照（ORM P50，毫秒，RC1 D3 → 本次）：GetByPath 0.022 → 0.030、
+GetChildren 1.491 → 2.147、Search 2.793 → 3.679、GetStatistics 6.783 → 5.820、
+GetDescendants 1.533 → 1.792、GetPagedUsers 0.063 → 0.081、PathExists 0.011 → 0.007、
+GetByStoragePool 6.445 → 7.931、GetDeletedItems 1.683 → 2.219、
+CalculateStoragePoolUsedSpace 0.382 → 0.504、Insert 0.666 → 0.648、Update 0.373 → 0.387、
+Delete 1.274 → 1.287。ORM 相对地板臂的比值逐项接近（Search 0.74→0.71、
+GetStatistics 0.71→0.57、Insert 0.20→0.14、Update 0.12→0.11）。两个大差异有明确归因：
+CalculateUserUsedSpace 0.025 → 1.101 是 F-079 把种子文件归属集中到 admin（9507/10000 行）；
+GetDescendants 比值 0.45 → 1.66 是地板臂按仓储现行语义（不过滤 IsDeleted）修正后的结果。
+[推断] 数据层无系统性退化，GA 运行时下 PalORM 相对裸 SQL 的优势保持。
+
+API 端到端（8 并发 15 秒）：1,046 req/s、P99 45.7ms（RC1 D3：13,046 req/s、1.29ms）。
+差异不归因到运行时：health 0.32 vs 0.37、storage/overview 0.52 vs 0.61、
+file-shares 0.72 vs 0.67、public-shares 0.65 vs 0.59 均持平；慢的四个端点都对应
+RC1 之后的改动：statistics 29.5ms 与 users 18.6ms 要扫 admin 名下 9,507 行
+（F-079 归属，且 users 多了 2026-10-21 的已用空间聚合），browse 2.78ms 与
+search 3.70ms 多了权限判定与 OCR 双通道查询。原生 SQLite 8 连接并发扫描 10k 行
+只扩展 2.4 倍（429 → 1,049 qps），重扫描端点在并发下的排队主要来自引擎本身。
+[推断] 吞吐 1,046 与 13,046 不可比，不能作为运行时退化的证据。
+
+进程级：冷启动中位 786ms（RC1 582、EF 基线 1,151），稳态工作集 102MB（RC1 89、
+EF 105），Release 发布体积 870MB（RC1 411、EF 380）。启动比 RC1 多了 OCR FTS 建表与回填、
+TokenVersion 列迁移、FileVersions 外键迁移与 11 个行模型校验。体积增长来自 RC1 之后加入
+的 OCR/CLIP 依赖：`runtimes/*/native/libSkiaSharp.pdb` 约 288MB、多平台 onnxruntime
+原生件约 250MB，不是本轮升级引入。
+
+结论：按字面数字，API 吞吐相对 RC1 缩水远超 20%，触发器形式上命中；但缩水来自
+RC1 之后的代码与夹具演化，不是 .NET 11 GA 或 PalORM 7.x。决策的三条动机中，
+AOT 阻断拆除与自研库验证不受影响，性能收益在唯一可比的对照（数据层两臂比值）上保持。
+决定：维持本决策。后续跨轮对比需按当前 schema 与端点重新建立基线，不要直接拿
+2026-10-12 的数字对比。
 

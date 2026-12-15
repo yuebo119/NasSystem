@@ -241,6 +241,13 @@ public static class ApiBench
         startInfo.Environment["Jwt__SecretKey"] = "benchmark-only-secret-key-32chars-minimum!!";
         startInfo.Environment["NasSystem__StoragePath"] = storagePath;
 
+        // 基准以 Production 启动（与线上同构），但限流阈值会干扰端点性能测量：
+        // 公开分享组每 IP 20 次/分 + 全局枚举闸 600 次/分，15 秒并发压测必然撞满
+        // （实测 8 分位并发下 1142 个 429）。这里只放开阈值，不改其它生产语义
+        startInfo.Environment["NasSystem__RateLimiting__SharePerMinute"] = "2147483647";
+        startInfo.Environment["NasSystem__RateLimiting__ShareGlobalPerMinute"] = "2147483647";
+        startInfo.Environment["NasSystem__RateLimiting__AuthPerMinute"] = "2147483647";
+
         var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("API 进程启动失败");
         _ = Task.Run(async () =>

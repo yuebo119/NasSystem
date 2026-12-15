@@ -111,13 +111,25 @@ static async Task AssertSchemaAsync(string dbPath)
     foreach (var ddl in Schema.Indexes)
         expected.Add(ExtractName(ddl, "INDEX"));
 
+    // FTS5 虚表会在 sqlite_master 里带出 <表名>_config/_content/_data/_docsize/_idx
+    // 影子表；它们不是 Schema.cs 声明的对象，比对时排除
+    var virtualTableNames = Schema.Tables
+        .Where(ddl => ddl.TrimStart().StartsWith("CREATE VIRTUAL TABLE", StringComparison.OrdinalIgnoreCase))
+        .Select(ddl => ExtractName(ddl, "TABLE"))
+        .ToList();
+
     var actual = new HashSet<string>(StringComparer.Ordinal);
     await using (var cmd = connection.CreateCommand())
     {
         cmd.CommandText = "SELECT name FROM sqlite_master WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%'";
         await using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
-            actual.Add(reader.GetString(0));
+        {
+            var name = reader.GetString(0);
+            if (virtualTableNames.Any(v => name.StartsWith(v + "_", StringComparison.Ordinal)))
+                continue;
+            actual.Add(name);
+        }
     }
 
     var missing = expected.Where(e => !actual.Contains(e)).ToList();
@@ -134,21 +146,24 @@ static async Task AssertSchemaAsync(string dbPath)
 
 static string ExtractName(string ddl, string kind)
 {
-    var marker = $"CREATE {(kind == "INDEX" ? "UNIQUE INDEX" : "TABLE")} ";
-    var start = ddl.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-    if (start < 0)
-        marker = $"CREATE {kind} ";
-    start = ddl.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-    if (start < 0)
-        throw new InvalidOperationException($"无法解析 DDL 名称: {ddl[..Math.Min(60, ddl.Length)]}");
-    start += marker.Length;
-    var rest = ddl[start..].Trim();
-    if (rest.StartsWith('"'))
+    // 表 DDL 含普通表与 FTS5 虚表两种前缀；按先特殊后一般探测
+    var markers = kind == "INDEX"
+        ? new[] { "CREATE UNIQUE INDEX ", "CREATE INDEX " }
+        : new[] { "CREATE VIRTUAL TABLE ", "CREATE TABLE " };
+    foreach (var marker in markers)
     {
-        var end = rest.IndexOf('"', 1);
-        return rest[1..end];
+        var start = ddl.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (start < 0) continue;
+        start += marker.Length;
+        var rest = ddl[start..].Trim();
+        if (rest.StartsWith('"'))
+        {
+            var end = rest.IndexOf('"', 1);
+            return rest[1..end];
+        }
+        return rest.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0].Trim('"');
     }
-    return rest.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0].Trim('"');
+    throw new InvalidOperationException($"无法解析 DDL 名称: {ddl[..Math.Min(60, ddl.Length)]}");
 }
 
 static async Task DataCommandAsync(Dictionary<string, string> options)

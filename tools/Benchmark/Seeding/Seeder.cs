@@ -85,7 +85,7 @@ public static class Seeder
                 : i % 3 == 0 ? $"user{i}@bench.local" : DBNull.Value;
 
             await ExecuteAsync(connection,
-                """INSERT INTO "Users" ("Id","Username","PasswordHash","PasswordSalt","DisplayName","Email","Role","IsEnabled","LastLoginAt","QuotaBytes","UsedBytes","HomeDirectory","CreatedAt") VALUES ($id,$un,$ph,$ps,$dn,$em,$role,$en,$ll,$quota,$used,$home,$created)""",
+                """INSERT INTO "Users" ("Id","Username","PasswordHash","PasswordSalt","DisplayName","Email","Role","IsEnabled","LastLoginAt","QuotaBytes","UsedBytes","HomeDirectory","TokenVersion","CreatedAt") VALUES ($id,$un,$ph,$ps,$dn,$em,$role,$en,$ll,$quota,$used,$home,$tv,$created)""",
                 ("$id", Key(id)),
                 ("$un", isAdmin ? "admin" : $"user{i:D5}"),
                 ("$ph", isAdmin ? adminHash : Convert.ToHexStringLower(RandomBytes(random, 32))),
@@ -98,6 +98,7 @@ public static class Seeder
                 ("$quota", i % 2 == 0 ? 100L * 1024 * 1024 * 1024 : DBNull.Value),
                 ("$used", (object)(random.Next(1, 500) * 1024L * 1024)),
                 ("$home", isAdmin ? "/home/admin" : $"/home/user{i}"),
+                ("$tv", 0),
                 ("$created", Iso(DateTime.UtcNow.AddDays(-random.Next(30, 180)))));
         }
 

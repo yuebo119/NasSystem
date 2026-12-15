@@ -1,0 +1,400 @@
+{
+  "Arm": "net11-palorm",
+  "TargetFramework": ".NET 11.0.1",
+  "OrmDescription": "PalORM 7.7.0.0",
+  "SeedRows": 10000,
+  "Warmup": 200,
+  "Iterations": 500,
+  "Rounds": 3,
+  "ApiConcurrency": 0,
+  "ApiDurationSec": 0,
+  "Machine": {
+    "MachineName": "DESKTOP-IDCGOGO",
+    "OsDescription": "Microsoft Windows NT 10.0.19045.0",
+    "ProcessorCount": 32,
+    "DotNetVersion": "11.0.1",
+    "WorkingSetMb": 86,
+    "CapturedAtUtc": "2026-12-15T17:59:58.9889224Z"
+  },
+  "GitSha": "7a05eb9",
+  "CapturedAtUtc": "2026-12-15T17:59:58.9889819Z",
+  "DataCases": [
+    {
+      "Name": "GetByPath",
+      "IsWrite": false,
+      "Orm": {
+        "Min": 0.0201,
+        "P50": 0.03,
+        "P95": 0.0367,
+        "P99": 0.0535,
+        "Mean": 0.03141806666666668,
+        "Max": 0.0781,
+        "Count": 1500
+      },
+      "Floor": {
+        "Min": 0.0189,
+        "P50": 0.0264,
+        "P95": 0.0333,
+        "P99": 0.0473,
+        "Mean": 0.02812686666666663,
+        "Max": 0.6955,
+        "Count": 1500
+      },
+      "OrmAllocKbPerOp": 0.002015625,
+      "FloorAllocKbPerOp": 0.0019166666666666666,
+      "Ratio": 1.1363636363636362
+    },
+    {
+      "Name": "GetChildren",
+      "IsWrite": false,
+      "Orm": {
+        "Min": 1.5062,
+        "P50": 2.1471,
+        "P95": 3.7982,
+        "P99": 8.232,
+        "Mean": 2.4887974666666675,
+        "Max": 47.8759,
+        "Count": 1500
+      },
+      "Floor": {
+        "Min": 0.9753,
+        "P50": 1.2963,
+        "P95": 2.2058,
+        "P99": 2.9896,
+        "Mean": 1.4754232666666673,
+        "Max": 21.6832,
+        "Count": 1500
+      },
+      "OrmAllocKbPerOp": 0.4337447916666667,
+      "FloorAllocKbPerOp": 0.2788125,
+      "Ratio": 1.6563295533441333
+    },
+    {
+      "Name": "GetChildrenSummaries_\u6295\u5F71",
+      "IsWrite": false,
+      "Orm": {
+        "Min": 0.9423,
+        "P50": 1.101,
+        "P95": 1.7671,
+        "P99": 2.1526,
+        "Mean": 1.2285956000000011,
+        "Max": 9.0429,
+        "Count": 1500
+      },
+      "Floor": {
+        "Min": 0.0771,
+        "P50": 0.1104,
+        "P95": 0.205,
+        "P99": 0.2529,
+        "Mean": 0.12271126666666646,
+        "Max": 0.4814,
+        "Count": 1500
+      },
+      "OrmAllocKbPerOp": 0.2777291666666667,
+      "FloorAllocKbPerOp": 0.0013854166666666667,
+      "Ratio": 9.972826086956522
+    },
+    {
+      "Name": "Search_\u540D\u79F0\u6A21\u7CCA",
+      "IsWrite": false,
+      "Orm": {
+        "Min": 2.7133,
+        "P50": 3.6795,
+        "P95": 9.0363,
+        "P99": 21.7531,
+        "Mean": 4.798853600000004,
+        "Max": 61.0856,
+        "Count": 1500
+      },
+      "Floor": {
+        "Min": 4.0744,
+        "P50": 5.1607,
+        "P95": 12.9285,
+        "P99": 23.1214,
+        "Mean": 6.480665066666661,
+        "Max": 38.9929,
+        "Count": 1500
+      },
+      "OrmAllocKbPerOp": 0.049666666666666665,
+      "FloorAllocKbPerOp": 0.4207135416666667,
+      "Ratio": 0.7129846726219311
+    },
+    {
+      "Name": "GetStatistics",
+      "IsWrite": false,
+      "Orm": {
+        "Min": 5.1512,
+        "P50": 5.8204,
+        "P95": 7.9681,
+        "P99": 10.4803,
+        "Mean": 6.098023066666668,
+        "Max": 15.4951,
+        "Count": 1500
+      },
+      "Floor": {
+        "Min": 8.6798,
+        "P50": 10.2815,
+        "P95": 14.1664,
+        "P99": 17.4111,
+        "Mean": 10.74079120000002,
+        "Max": 48.5072,
+        "Count": 1500
+      },
+      "OrmAllocKbPerOp": 0.004859375,
+      "FloorAllocKbPerOp": 0.0026666666666666666,
+      "Ratio": 0.5661041676798133
+    },
+    {
+      "Name": "GetDescendants",
+      "IsWrite": false,
+      "Orm": {
+        "Min": 1.6181,
+        "P50": 1.7923,
+        "P95": 3.8419,
+        "P99": 6.0729,
+        "Mean": 2.1792192666666663,
+        "Max": 22.4478,
+        "Count": 1500
+      },
+      "Floor": {
+        "Min": 0.9515,
+        "P50": 1.078,
+        "P95": 2.2886,
+        "P99": 3.1195,
+        "Mean": 1.2993775333333326,
+        "Max": 12.5939,
+        "Count": 1500
+      },
+      "OrmAllocKbPerOp": 0.448140625,
+      "FloorAllocKbPerOp": 0.288796875,
+      "Ratio": 1.6626159554730982
+    },
+    {
+      "Name": "GetPagedUsers",
+      "IsWrite": false,
+      "Orm": {
+        "Min": 0.0725,
+        "P50": 0.0813,
+        "P95": 0.1341,
+        "P99": 0.2165,
+        "Mean": 0.09168486666666648,
+        "Max": 1.5725,
+        "Count": 1500
+      },
+      "Floor": {
+        "Min": 0.0305,
+        "P50": 0.0365,
+        "P95": 0.0708,
+        "P99": 0.1234,
+        "Mean": 0.04526239999999993,
+        "Max": 4.6903,
+        "Count": 1500
+      },
+      "OrmAllocKbPerOp": 0.015286458333333334,
+      "FloorAllocKbPerOp": 0.004682291666666667,
+      "Ratio": 2.2273972602739724
+    },
+    {
+      "Name": "CalculateUserUsedSpace",
+      "IsWrite": false,
+      "Orm": {
+        "Min": 0.9921,
+        "P50": 1.1013,
+        "P95": 3.2779,
+        "P99": 7.1942,
+        "Mean": 1.5223408000000005,
+        "Max": 26.7593,
+        "Count": 1500
+      },
+      "Floor": {
+        "Min": 2.5656,
+        "P50": 2.9167,
+        "P95": 6.0824,
+        "P99": 12.8144,
+        "Mean": 3.572266933333335,
+        "Max": 57.0291,
+        "Count": 1500
+      },
+      "OrmAllocKbPerOp": 0.00075,
+      "FloorAllocKbPerOp": 0.0010104166666666666,
+      "Ratio": 0.37758425617992936
+    },
+    {
+      "Name": "PathExists",
+      "IsWrite": false,
+      "Orm": {
+        "Min": 0.0066,
+        "P50": 0.0071,
+        "P95": 0.011,
+        "P99": 0.0121,
+        "Mean": 0.008035266666666619,
+        "Max": 0.4995,
+        "Count": 1500
+      },
+      "Floor": {
+        "Min": 0.0084,
+        "P50": 0.0091,
+        "P95": 0.0147,
+        "P99": 0.0172,
+        "Mean": 0.010138533333333343,
+        "Max": 0.2966,
+        "Count": 1500
+      },
+      "OrmAllocKbPerOp": 0.0011614583333333334,
+      "FloorAllocKbPerOp": 0.0007864583333333333,
+      "Ratio": 0.7802197802197802
+    },
+    {
+      "Name": "GetByStoragePool",
+      "IsWrite": false,
+      "Orm": {
+        "Min": 6.5045,
+        "P50": 7.9313,
+        "P95": 15.7869,
+        "P99": 27.8332,
+        "Mean": 9.339935133333315,
+        "Max": 52.8083,
+        "Count": 1500
+      },
+      "Floor": {
+        "Min": 5.7735,
+        "P50": 7.0105,
+        "P95": 13.6989,
+        "P99": 27.3437,
+        "Mean": 8.301288,
+        "Max": 57.8844,
+        "Count": 1500
+      },
+      "OrmAllocKbPerOp": 1.6555677083333333,
+      "FloorAllocKbPerOp": 1.0922395833333334,
+      "Ratio": 1.1313458383852792
+    },
+    {
+      "Name": "GetDeletedItems",
+      "IsWrite": false,
+      "Orm": {
+        "Min": 1.8104,
+        "P50": 2.2193,
+        "P95": 4.5161,
+        "P99": 6.639,
+        "Mean": 2.7033868666666665,
+        "Max": 25.333,
+        "Count": 1500
+      },
+      "Floor": {
+        "Min": 1.0829,
+        "P50": 1.3344,
+        "P95": 2.771,
+        "P99": 4.0711,
+        "Mean": 1.6770725333333318,
+        "Max": 35.5672,
+        "Count": 1500
+      },
+      "OrmAllocKbPerOp": 0.4733177083333333,
+      "FloorAllocKbPerOp": 0.28508333333333336,
+      "Ratio": 1.66314448441247
+    },
+    {
+      "Name": "CalculateStoragePoolUsedSpace",
+      "IsWrite": false,
+      "Orm": {
+        "Min": 0.4015,
+        "P50": 0.504,
+        "P95": 1.0397,
+        "P99": 1.3962,
+        "Mean": 0.6015877999999999,
+        "Max": 13.075,
+        "Count": 1500
+      },
+      "Floor": {
+        "Min": 1.8371,
+        "P50": 2.396,
+        "P95": 4.0832,
+        "P99": 5.3316,
+        "Mean": 2.6638896000000005,
+        "Max": 21.7755,
+        "Count": 1500
+      },
+      "OrmAllocKbPerOp": 0.00075,
+      "FloorAllocKbPerOp": 0.001015625,
+      "Ratio": 0.21035058430717865
+    },
+    {
+      "Name": "Insert_20\u884C",
+      "IsWrite": true,
+      "Orm": {
+        "Min": 0.4972,
+        "P50": 0.6479,
+        "P95": 1.4533,
+        "P99": 7.1388,
+        "Mean": 0.8833196666666667,
+        "Max": 13.6381,
+        "Count": 300
+      },
+      "Floor": {
+        "Min": 2.9417,
+        "P50": 4.5874,
+        "P95": 6.5866,
+        "P99": 8.7622,
+        "Mean": 5.533014666666664,
+        "Max": 244.8752,
+        "Count": 300
+      },
+      "OrmAllocKbPerOp": 0.5460677083333333,
+      "FloorAllocKbPerOp": 0.26002604166666665,
+      "Ratio": 0.14123468631468808
+    },
+    {
+      "Name": "Update_20\u884C",
+      "IsWrite": true,
+      "Orm": {
+        "Min": 0.3294,
+        "P50": 0.3867,
+        "P95": 0.5418,
+        "P99": 0.7182,
+        "Mean": 0.40860566666666637,
+        "Max": 1.1953,
+        "Count": 300
+      },
+      "Floor": {
+        "Min": 2.3673,
+        "P50": 3.6789,
+        "P95": 6.0598,
+        "P99": 7.3469,
+        "Mean": 3.980807999999999,
+        "Max": 8.3287,
+        "Count": 300
+      },
+      "OrmAllocKbPerOp": 0.48638020833333334,
+      "FloorAllocKbPerOp": 0.35674479166666667,
+      "Ratio": 0.10511294136834379
+    },
+    {
+      "Name": "Delete_20\u884C",
+      "IsWrite": true,
+      "Orm": {
+        "Min": 0.9337,
+        "P50": 1.2874,
+        "P95": 2.5951,
+        "P99": 8.3738,
+        "Mean": 1.5566476666666675,
+        "Max": 10.0855,
+        "Count": 300
+      },
+      "Floor": {
+        "Min": 3.4671,
+        "P50": 5.8152,
+        "P95": 8.5865,
+        "P99": 12.14,
+        "Mean": 6.765573,
+        "Max": 218.2396,
+        "Count": 300
+      },
+      "OrmAllocKbPerOp": 0.63140625,
+      "FloorAllocKbPerOp": 0.3725,
+      "Ratio": 0.22138533498417942
+    }
+  ],
+  "Api": null,
+  "Process": null
+}
