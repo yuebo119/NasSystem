@@ -68,11 +68,11 @@ RUN dotnet publish src/NasSystem.Api/NasSystem.Api.csproj \
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 
-# 安装必要工具。ffmpeg（ROADMAP Phase 3 视频转码）：Debian 仓库版约
+# 安装必要工具。ffmpeg（ROADMAP Phase 3 视频转码）：仓库版约
 # 100MB 级（含 libx264 等编解码器链）。镜像体积代价换取 HLS 按需转码
 # 能力；转码输出落临时目录由应用管理，镜像本身不含媒体数据。
-# 装在哪：aspnet 镜像的 apt 源即 Debian bookworm/trixie 官方源，
-# ffmpeg 是 main 组件，无需第三方源
+# 装在哪：11.0 运行时镜像基于 Ubuntu resolute（GA 镜像已从 Debian 切换），
+# ffmpeg 在 universe 组件，apt 源可直接解析，无需第三方源
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     ffmpeg \
