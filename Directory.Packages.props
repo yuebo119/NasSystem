@@ -7,38 +7,40 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
-    <!-- PalORM.Sqlite 依赖 Microsoft.Data.Sqlite.Core（6.8.0 起为 11.0.0 GA，
-         与此处声明一致），此前 6.5.0 时代 PalORM 声明 rc.1，本文件统一到
-         同一 major 的更高版避免 CPM 钉旧版本造成还原冲突。
-         应用侧在 Infrastructure.csproj 显式引用 Core（代码直接 catch
-         Microsoft.Data.Sqlite.SqliteException），使托管包装层与
-         tools/Benchmark 的 ADO.NET 地板臂（元包 → Core）同版本，
+    <!-- PalORM.Sqlite 依赖 Microsoft.Data.Sqlite.Core，本文件统一到同一
+         major 的最高 patch（2026-12-16 升 11.0.1），避免 CPM 钉旧版本
+         造成还原冲突。应用侧在 Infrastructure.csproj 显式引用 Core
+         （代码直接 catch Microsoft.Data.Sqlite.SqliteException），使托管
+         包装层与 tools/Benchmark 的 ADO.NET 地板臂（元包 → Core）同版本，
          基准两臂才口径对等。原生引擎仍是 PalORM 的 SQLite3MC 包。 -->
-    <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="11.0.1" />
     <!-- SixLabors.ImageSharp 的钉住键已于 2026-11-22 移除：ElBruno 1.6.9 起
          CLIP 预处理改用 SkiaSharp（nuspec 实证，1.6.4 为 ImageSharp 3.1.12），
          ImageSharp 不再进入依赖树，F-074 的 5 条 advisory 攻击面随之消失，
          ImageSharpAdvisoryGuardTests 同步退役。历史处置记录见
          docs/decisions/ 与审计报告第 7 轮 F-074 -->
-    <!-- SkiaSharp：ElBruno 1.6.9 硬性要求 >= 4.156.1；2026-12-02 升至最新
-         稳定版 4.158.0（4.159.0 仍为 rc，不进）。 -->
-    <PackageVersion Include="SkiaSharp" Version="4.158.0" />
-    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.158.0" />
-    <PackageVersion Include="SkiaSharp.NativeAssets.Win32" Version="4.158.0" />
-    <PackageVersion Include="SkiaSharp.NativeAssets.macOS" Version="4.158.0" />
+    <!-- SkiaSharp：ElBruno 1.6.9 硬性要求 >= 4.156.1；2026-12-16 升至
+         4.159.0（此前注释记为 rc，nuget 版本索引实证 4.159.0 已为正式版）。 -->
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Win32" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.macOS" Version="4.159.0" />
     <PackageVersion Include="coverlet.MTP" Version="10.1.1" />
     <!-- OCR（ROADMAP Phase 2）：SimdPaddleOCR 纯 C# PP-OCRv6 推理，
          无 ONNX Runtime / OpenCV 原生依赖，AOT 友好。模型包经
-         ModelProvider 契约与核心包版本解耦（ChineseV6Tiny 1.0.0 传
-         ModelProvider 1.0.0，与核心 2.0.0 的同名依赖不冲突） -->
-    <PackageVersion Include="Sdcb.SimdPaddleOCR" Version="2.2.0" />
+         ModelProvider 契约与核心包版本解耦（ChineseV6Tiny 1.0.1 传
+         ModelProvider 1.0.0，3.0.0 的 release notes 声明该模型包未变）。
+         3.0.0 保留 2.x 公共 API，仅 returnCtcAlignment 重载标 Obsolete，
+         本地调用面（LoadAsync/Run）不受影响。 -->
+    <PackageVersion Include="Sdcb.SimdPaddleOCR" Version="3.0.0" />
     <PackageVersion Include="Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny" Version="1.0.1" />
     <!-- sqlite-vec（ROADMAP Phase 2 语义搜图探针）：向量检索 SQLite 扩展，
          NuGet 移植包随 runtimes 分发 win/linux/osx 原生件（vec0.dll/vec0.so），
          与 PalORM 的 SQLite3MC 引擎经 load_extension 共存（探针测试锁定）。
          引用它的项目：NasSystem.IntegrationTests（能力探针）、
-         NasSystem.Infrastructure（语义索引实现，探针通过后落地） -->
+         NasSystem.Infrastructure（语义索引实现，探针通过后落地）。
+         0.1.10 仍为 alpha，按既定策略不升。 -->
     <PackageVersion Include="HiraokaHyperTools.sqlite-vec" Version="0.1.9" />
     <!-- CLIP 图文编码（ROADMAP Phase 2 语义搜图）：ElBruno.LocalEmbeddings
          纯托管 ONNX Runtime 推理 + SkiaSharp 预处理，MIT。模型四件套
@@ -47,21 +49,22 @@
     <PackageVersion Include="ElBruno.LocalEmbeddings.ImageEmbeddings" Version="1.6.9" />
   </ItemGroup>
 
-  <!-- 2026-12-02：仍过期的稳定版传递依赖统一钉到最新版。
+  <!-- 仍过期的稳定版传递依赖统一钉到最新版（2026-12-16 复查更新）。
        来源为 dotnet list package 的 outdated + include-transitive 组合（无预发行），
-       避免测试工具、认证、配置与 ONNX 推理链残留 10.x/旧版本。 -->
+       避免测试工具、认证、配置与 ONNX 推理链残留旧版本。 -->
   <ItemGroup>
     <PackageVersion Include="ElBruno.HuggingFace.Downloader" Version="1.6.3" />
     <PackageVersion Include="Microsoft.ApplicationInsights" Version="3.2.0" />
-    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.FileExtensions" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Diagnostics" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.FileProviders.Physical" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.FileSystemGlobbing" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.1.0" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyModel" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.FileExtensions" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.FileProviders.Physical" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.FileSystemGlobbing" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.1" />
     <PackageVersion Include="Microsoft.IdentityModel.Abstractions" Version="8.25.0" />
     <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
     <PackageVersion Include="Microsoft.IdentityModel.Logging" Version="8.25.0" />
@@ -75,25 +78,30 @@
     <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport.Abstractions" Version="2.5.3" />
     <PackageVersion Include="Microsoft.Testing.Platform" Version="2.5.3" />
     <PackageVersion Include="Microsoft.Testing.Platform.MSBuild" Version="2.5.3" />
-    <PackageVersion Include="Serilog" Version="4.4.1" />
-    <PackageVersion Include="System.Diagnostics.EventLog" Version="11.0.0" />
-    <PackageVersion Include="System.Numerics.Tensors" Version="11.0.0" />
-    <!-- ApplicationInsights 3.2.0 与 ONNX/认证链带入的第二轮传递依赖。
-         首次升级后的 outdated 复查实查，统一到 2026-12-02 最新稳定版。 -->
+    <PackageVersion Include="Serilog" Version="4.4.2" />
+    <PackageVersion Include="System.Diagnostics.EventLog" Version="11.0.1" />
+    <PackageVersion Include="System.Numerics.Tensors" Version="11.0.1" />
+    <!-- ApplicationInsights 与 ONNX/认证链带入的第二轮传递依赖。 -->
     <PackageVersion Include="Azure.Core" Version="1.65.0" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Configuration" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Configuration" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Identity.Client" Version="4.93.0" />
     <PackageVersion Include="Microsoft.Identity.Client.Extensions.Msal" Version="4.93.0" />
-    <PackageVersion Include="OpenTelemetry" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Api" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Api.ProviderBuilderExtensions" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.PersistentStorage.Abstractions" Version="1.2.0" />
-    <PackageVersion Include="OpenTelemetry.PersistentStorage.FileSystem" Version="1.2.0" />
-    <PackageVersion Include="SQLite" Version="3.54.1" />
-    <PackageVersion Include="System.ClientModel" Version="1.17.0" />
-    <PackageVersion Include="System.Memory.Data" Version="11.0.0" />
-    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
+    <PackageVersion Include="OpenTelemetry" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Api" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Api.ProviderBuilderExtensions" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.PersistentStorage.Abstractions" Version="1.3.0" />
+    <PackageVersion Include="OpenTelemetry.PersistentStorage.FileSystem" Version="1.3.0" />
+    <PackageVersion Include="SQLite" Version="3.55.0" />
+    <!-- SQLite3MC 是 PalORM 的原生 SQLite 引擎（SQLCipher 分支）。PalORM.Sqlite
+         7.7.0 的 nuspec 声明 2.7.1，此处钉到 2.8.0（含 SQLite 3.55.0）以与本文件
+         的托管包装层同代际，行为差异由全量测试（schema 校验/FTS/加密路径）裁判。 -->
+    <PackageVersion Include="SQLite3MC.PCLRaw.bundle" Version="2.8.0" />
+    <PackageVersion Include="SQLite3MC.PCLRaw.lib" Version="2.8.0" />
+    <PackageVersion Include="SQLite3MC.PCLRaw.provider" Version="2.8.0" />
+    <PackageVersion Include="System.ClientModel" Version="1.17.1" />
+    <PackageVersion Include="System.Memory.Data" Version="11.0.1" />
+    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
   </ItemGroup>
 </Project>

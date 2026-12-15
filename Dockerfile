@@ -4,7 +4,7 @@
 # =============================================================================
 
 # ============== 阶段 1: 构建前端 ==============
-FROM node:20-alpine AS frontend-build
+FROM node:24-alpine AS frontend-build
 WORKDIR /app/web
 
 # 复制前端依赖文件
@@ -20,7 +20,7 @@ COPY web/ ./
 RUN npm run build
 
 # ============== 阶段 2: 构建后端 ==============
-FROM mcr.microsoft.com/dotnet/sdk:11.0-preview AS backend-build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS backend-build
 WORKDIR /src
 
 # 复制解决方案和项目文件
@@ -65,7 +65,7 @@ RUN dotnet publish src/NasSystem.Api/NasSystem.Api.csproj \
     -p:PublishReadyToRun=true
 
 # ============== 阶段 3: 运行时镜像 ==============
-FROM mcr.microsoft.com/dotnet/aspnet:11.0-preview AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 
 # 安装必要工具。ffmpeg（ROADMAP Phase 3 视频转码）：Debian 仓库版约

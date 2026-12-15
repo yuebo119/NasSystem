@@ -83,8 +83,8 @@
 ## 🛠 技术栈
 
 ### 后端
-- .NET 11 (ASP.NET Core Minimal API)
-- PalORM 7.1.0 + SQLite（编译期生成的微 ORM）
+- .NET 11 (ASP.NET Core Minimal API，SDK 11.0.101)
+- PalORM 7.7.0 + SQLite（编译期生成的微 ORM）
 - Clean Architecture
 - SignalR (实时通信)
 - JWT 认证

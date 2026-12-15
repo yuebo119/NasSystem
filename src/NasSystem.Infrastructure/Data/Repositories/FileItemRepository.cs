@@ -818,8 +818,10 @@ public sealed class FileItemRepository(
             return Task.CompletedTask;
 
         var rows = entities.Select(e => e.ToRow()).ToList();
+        // PalORM 7.7 移除 (rows, ct) 重载，批宽显式传入；SQLite 行预编译形态不分批，
+        // 该参数只对 PG/MySQL 生效，与本仓库 BulkInsertAsync 的批宽保持一致
         unitOfWork.EnqueueCommand(async (db, ct) =>
-            await db.BulkUpdateAsync(rows, ct));
+            await db.BulkUpdateAsync(rows, BulkBatchSize, ct));
 
         return Task.CompletedTask;
     }
